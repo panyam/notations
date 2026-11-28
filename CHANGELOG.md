@@ -42,6 +42,10 @@ Releases before 1.1.0 were tagged without notes and are not back-filled here.
   `breaksToFit` in `notations/core` picks the breaks, and `load(source, { breaks })` applies them.
   The `/view/` page reflows on load and when the window resizes, and `SideBySideEditor` takes
   `reflow: true`, which the docs playground turns on (#80).
+- `fitToWidth(view, source, { minScale })` in `notations/export` runs `reflow` and
+  `fitLinesToWidth` for the width inside the view's root, and again when that width changes. It
+  returns a function that stops watching. The `/view/` page uses it, and the notation app's viewer
+  can too (panyam/notation#360).
 
 ### Changed
 
