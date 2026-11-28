@@ -33,7 +33,17 @@ Times are in beats. Tempo in front matter is passed through as data and never us
 Anything on a clock lives in the apps that use notations. Thambura turns beats into seconds,
 schedules the audio and plays the voices. The notation app drives a cursor that follows playback,
 by calling `NotationView.mark()` on each transport event. notations never imports them.
-Thambura already imports notations to compile its patterns.
+
+The dependencies run one way:
+
+- The notation app depends on thambura, for sound and the practice player.
+- The notation app and thambura both depend on notations, for the DSL. Thambura compiles its
+  mridangam patterns with it.
+
+Thambura's playback API takes its own melodic events, not a notations type. So the notation app
+is the composition root. It turns `buildTimeline()` events into thambura's events and passes them
+in, and the docs playground does the same (panyam/thambura#214, panyam/notation#304). The
+thambura app also runs on its own, for drone and tala practice with no notation open.
 
 `layers.spec.ts` keeps `AudioContext`, `setTimeout`, `setInterval` and `requestAnimationFrame`
 out of every module the runtime and the parser reach. The renderer and `web/` keep their UI timing
