@@ -139,3 +139,55 @@ export function doubtsReport(doubts: Doubt[], source: string, file: string): str
   for (const [key, slots] of byLine) out.push(`  - ${key}: ${slots.join(", ")}`);
   return out;
 }
+
+/**
+ * A key for a doubt that stays the same across reloads, for remembering which ones are resolved.
+ * It names the place in the grid, so it holds as long as the transcription does; a re-run makes a
+ * new transcription and starts with nothing resolved.
+ */
+export function doubtKey(doubt: Doubt): string {
+  return `${doubt.kind}:${doubt.section}:${doubt.line}:${doubt.role}:${doubt.beat}:${doubt.slot}`;
+}
+
+/** The source with a doubt's slot replaced by `alternative`, or why it can't be. */
+export function applyAlternative(
+  source: string,
+  doubt: Doubt,
+  alternative: string,
+): { found: true; source: string; start: number; end: number } | { found: false; reason: string } {
+  const place = locateDoubt(source, doubt);
+  if (!place.found) return place;
+  return {
+    found: true,
+    source: source.slice(0, place.start) + alternative + source.slice(place.end),
+    start: place.start,
+    end: place.start + alternative.length,
+  };
+}
+
+/** A rectangle in fractions of an image, from the top left. */
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * The part of a region's image to show for a doubt: the beat's box with room around it, about
+ * one and a half beats to each side and half a beat's height above and below, inside the image.
+ * Without a box, the whole image.
+ */
+export function viewAround(box: Rect | null): Rect {
+  if (!box) return { x: 0, y: 0, w: 1, h: 1 };
+  const x0 = Math.max(0, box.x - box.w * 1.5);
+  const x1 = Math.min(1, box.x + box.w * 2.5);
+  const y0 = Math.max(0, box.y - box.h * 0.5);
+  const y1 = Math.min(1, box.y + box.h * 1.5);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+/** Where `box` falls inside `view`, as fractions of the view, for drawing it over the zoomed image. */
+export function boxInView(box: Rect, view: Rect): Rect {
+  return { x: (box.x - view.x) / view.w, y: (box.y - view.y) / view.h, w: box.w / view.w, h: box.h / view.h };
+}

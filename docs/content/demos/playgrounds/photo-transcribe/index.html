@@ -117,6 +117,28 @@ bodyClass: "playground-page"
                 <button id="pt-reset-layout" class="btn btn-sm" type="button" title="Reset to default layout">Reset Layout</button>
             </span>
         </div>
+        <section id="pt-doubts" class="pt-doubts" hidden aria-label="Doubts to check against the photo">
+            <div class="pt-doubts-head">
+                <label>Doubts for <select id="pt-doubts-entry" class="pt-input"></select></label>
+                <span id="pt-doubts-count" class="pt-muted"></span>
+                <label class="pt-muted"><input id="pt-doubts-resolved" type="checkbox"> Show resolved</label>
+                <button id="pt-doubts-hide" class="btn btn-sm" type="button" aria-expanded="true">Hide</button>
+            </div>
+            <div id="pt-doubts-body" class="pt-doubts-body">
+                <div class="pt-doubts-list-wrap">
+                    <ul id="pt-doubts-list" class="pt-doubts-list"></ul>
+                    <p id="pt-doubts-msg" class="pt-doubts-msg" role="status"></p>
+                </div>
+                <div class="pt-doubt-photo-wrap">
+                    <div id="pt-doubt-photo" class="pt-doubt-photo" hidden>
+                        <img id="pt-doubt-img" alt="The part of the photo this doubt is in">
+                        <div id="pt-doubt-box" class="pt-doubt-box" hidden></div>
+                    </div>
+                    <p id="pt-doubt-photo-msg" class="pt-muted">Pick a doubt to see where it is in the photo.</p>
+                    <label class="pt-muted"><input id="pt-doubt-whole" type="checkbox"> Whole region</label>
+                </div>
+            </div>
+        </section>
         <div id="dockview-container" class="dockview-container"></div>
     </main>
 </div>
@@ -279,6 +301,35 @@ textarea.pt-input { resize: vertical; }
     .pt-side { width: 100%; border-right: none; border-bottom: 1px solid var(--pt-border); overflow: visible; }
     .pt-main { height: 85vh; }
     .pt-toolbar { flex-wrap: wrap; padding: 0.4rem 16px; }
+}
+
+/* Doubts: one transcription's at a time, between the toolbar and the editor (#114) */
+.pt-doubts { border-bottom: 1px solid var(--pt-border); background: var(--pt-bg); flex-shrink: 0; font-size: 0.82rem; }
+.pt-doubts-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.35rem 1rem; }
+.pt-doubts-head select { max-width: 16rem; }
+.pt-doubts-head .btn { margin-left: auto; }
+.pt-doubts-body { display: flex; gap: 0.75rem; padding: 0 1rem 0.5rem; max-height: 210px; }
+.pt-doubts-body[hidden] { display: none; }
+.pt-doubts-list-wrap { flex: 1; min-width: 0; overflow-y: auto; }
+.pt-doubts-list { list-style: none; margin: 0; padding: 0; }
+.pt-doubt { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; padding: 0.2rem 0.4rem; border-radius: 4px; cursor: pointer; }
+.pt-doubt:hover { background: var(--pt-bg-2); }
+.pt-doubt-selected { outline: 2px solid #db2777; outline-offset: -2px; }
+.pt-doubt-resolved .pt-doubt-where, .pt-doubt-resolved .pt-doubt-read { text-decoration: line-through; opacity: 0.6; }
+.pt-doubt-where { font-weight: 600; white-space: nowrap; }
+.pt-doubt-read { font-family: "SF Mono", Monaco, monospace; }
+.pt-doubt-reason { color: var(--pt-muted); flex-basis: 100%; padding-left: 0.2rem; }
+.pt-doubt .btn { padding: 0 0.4rem; font-family: "SF Mono", Monaco, monospace; }
+.pt-doubts-filled summary { cursor: pointer; color: var(--pt-muted); padding: 0.2rem 0.4rem; }
+.pt-doubts-msg { margin: 0.25rem 0.4rem; color: var(--pt-error); }
+.pt-doubts-msg:empty { display: none; }
+.pt-doubt-photo-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.pt-doubt-photo { position: relative; overflow: hidden; border: 1px solid var(--pt-border); max-height: 170px; background: #fff; }
+.pt-doubt-photo img { position: absolute; max-width: none; }
+.pt-doubt-box { position: absolute; border: 2px solid #db2777; border-radius: 3px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.12); pointer-events: none; }
+.pt-doubt-photo-msg:empty { display: none; }
+@media (max-width: 800px) {
+    .pt-doubts-body { flex-direction: column; max-height: none; }
 }
 
 /* Transcription entries */

@@ -5,7 +5,15 @@ import {
   Transcription,
   validateTranscription,
 } from "../../components/photo/grid";
-import { describeDoubt, doubtsReport, locateDoubt } from "../../components/photo/doubts";
+import {
+  applyAlternative,
+  boxInView,
+  describeDoubt,
+  doubtKey,
+  doubtsReport,
+  locateDoubt,
+  viewAround,
+} from "../../components/photo/doubts";
 
 const BOX = { x: 0.5, y: 0.6, w: 0.05, h: 0.1 };
 
@@ -207,4 +215,52 @@ test("doubtsReport points each reading doubt at its line and column, and groups 
     "filled in: 1",
     "  - Pallavi - Kedaram, line 1: Sw 4.2",
   ]);
+});
+
+describe("for the doubts strip", () => {
+  const doubt = () => validateTranscription(kedaram([sDot])).doubts[0];
+
+  test("doubtKey names the kind and place, so it survives a reload", () => {
+    expect(doubtKey(doubt())).toBe("reading:0:2:Sw:5:4");
+    expect(doubtKey(JSON.parse(JSON.stringify(doubt())))).toBe(doubtKey(doubt()));
+  });
+
+  test("applyAlternative replaces only the slot, after hand edits above it", () => {
+    let src = toNotation(kedaram([sDot]));
+    src = "// my notes\n" + src;
+    const r = applyAlternative(src, doubt(), "s");
+    expect(r.found).toBe(true);
+    if (!r.found) return;
+    expect(r.source.length).toBe(src.length - 1);
+    expect(r.source.slice(r.start, r.end)).toBe("s");
+    expect(locateDoubt(r.source, doubt())).toMatchObject({ found: true, text: "s" });
+  });
+
+  test("applyAlternative says why when the slot is gone", () => {
+    const src = toNotation(kedaram([sDot])).replace("Kedaram", "Kedharam");
+    expect(applyAlternative(src, doubt(), "s")).toEqual({
+      found: false,
+      reason: 'no section headed "Pallavi - Kedaram"',
+    });
+  });
+
+  test("viewAround keeps room around the box inside the image, and boxInView places the box in it", () => {
+    const view = viewAround(BOX);
+    expect(view.x).toBeCloseTo(0.425);
+    expect(view.y).toBeCloseTo(0.55);
+    expect(view.w).toBeCloseTo(0.2);
+    expect(view.h).toBeCloseTo(0.2);
+    const b = boxInView(BOX, view);
+    expect(b.x).toBeCloseTo(0.375);
+    expect(b.y).toBeCloseTo(0.25);
+    expect(b.w).toBeCloseTo(0.25);
+    expect(b.h).toBeCloseTo(0.5);
+    expect(viewAround({ x: 0, y: 0.95, w: 0.1, h: 0.1 })).toEqual({
+      x: 0,
+      y: expect.closeTo(0.9),
+      w: expect.closeTo(0.25),
+      h: expect.closeTo(0.1),
+    });
+    expect(viewAround(null)).toEqual({ x: 0, y: 0, w: 1, h: 1 });
+  });
 });
