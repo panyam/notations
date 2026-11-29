@@ -228,6 +228,7 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 - Dependency updates from dependabot (PR 15, PR 16).
 
+[2.2.0]: https://github.com/panyam/notations/releases/tag/v2.2.0
 [2.1.0]: https://github.com/panyam/notations/releases/tag/v2.1.0
 [2.0.0]: https://github.com/panyam/notations/releases/tag/v2.0.0
 [1.1.0]: https://github.com/panyam/notations/releases/tag/v1.1.0
