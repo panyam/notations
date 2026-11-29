@@ -54,7 +54,11 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
    beat in the photo. Filled-in units are doubts of their own kind. `locateDoubt` (`doubts.ts`)
    finds a doubt's slot in the editor's current text by heading, line, role, beat and slot,
    through the parser's source ranges, so it still works after hand edits. The CLI's report
-   lists every doubt with its `file:line:column`.
+   lists every doubt with its `file:line:column`. On the page, a strip above the editor shows
+   one transcription's doubts at a time. Picking one selects its swara in the editor (the
+   preview marks it) and shows its beat boxed on the photo. An alternative replaces the slot
+   through the editor's undo, and OK marks the doubt resolved. Resolved doubts are saved with
+   the entry; a re-run starts again with none.
 7. On the page, an entry's first result goes after the editor's content. `mergeNotation` adds the
    snippet and merges its metadata into the single front-matter block, because front matter may
    only open a document. An empty editor just takes the notation. A re-run keeps its result in

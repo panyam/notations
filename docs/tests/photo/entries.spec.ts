@@ -3,13 +3,17 @@ import {
   autoInserts,
   dropPage,
   Entry,
+  entryDoubts,
   entryFacts,
   fromLegacyPhotos,
   moveEntry,
   normalizeEntry,
   onlyPart,
+  setResolved,
   whyNotReady,
 } from "../../components/photo/entries";
+import { doubtKey } from "../../components/photo/doubts";
+import type { Transcription } from "../../components/photo/grid";
 import type { StoredPhoto } from "../../components/photo/photoStore";
 
 let ids = 0;
@@ -173,5 +177,65 @@ describe("fromLegacyPhotos", () => {
     const { pages, entries } = fromLegacyPhotos([photo("f2", null, { regionSet: false })], newId);
     expect(pages).toHaveLength(1);
     expect(entries).toEqual([]);
+  });
+});
+
+describe("doubts on an entry", () => {
+  const transcription: Transcription = {
+    metadata: [],
+    cycle: "|4|",
+    timing: "",
+    sections: [
+      {
+        heading: "Pallavi",
+        text: "",
+        cycle: "",
+        beatDuration: 2,
+        lines: [
+          {
+            label: "",
+            partial: false,
+            uncertain: "",
+            roles: [{ role: "Sw", beats: ["s r", "g *,", "s. n", "p m"] }],
+            doubts: [
+              {
+                role: "Sw",
+                beat: 3,
+                slot: 1,
+                read: "s.",
+                alternatives: ["s"],
+                reason: "dot or tick",
+                image: 1,
+                box: { x: 0.5, y: 0.1, w: 0.1, h: 0.3 },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    notes: [],
+  };
+  const withResult = () =>
+    entry({ status: "done", inserted: true, result: { transcription, notation: "", costUsd: null, problems: 0 } });
+
+  test("come from the saved grid, reading doubts before filled-in units", () => {
+    expect(entryDoubts(withResult()).map((d) => `${d.kind} ${d.beat}.${d.slot}`)).toEqual([
+      "reading 3.1",
+      "filled 2.2",
+    ]);
+    expect(entryDoubts(entry())).toEqual([]);
+  });
+
+  test("are resolved and reopened by key, on that entry only", () => {
+    const a = withResult();
+    const b = withResult();
+    const key = doubtKey(entryDoubts(a)[0]);
+    let list = setResolved([a, b], a.id, key, true);
+    expect(list[0].result!.resolved).toEqual([key]);
+    expect(list[1].result!.resolved).toBeUndefined();
+    list = setResolved(list, a.id, key, true);
+    expect(list[0].result!.resolved).toEqual([key]);
+    list = setResolved(list, a.id, key, false);
+    expect(list[0].result!.resolved).toEqual([]);
   });
 });

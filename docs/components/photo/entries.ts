@@ -15,7 +15,8 @@
 import type { CropRect } from "./imageUtils";
 import type { StoredPage, StoredPhoto } from "./photoStore";
 import type { KnownFacts } from "./prompt";
-import type { Transcription } from "./grid";
+import { validateTranscription } from "./grid";
+import type { Doubt, Transcription } from "./grid";
 
 /** Part of a page to send. A null crop sends the whole page. */
 export interface Region {
@@ -34,6 +35,8 @@ export interface EntryResult {
   costUsd: number | null;
   /** Grid errors and parse errors left after the repair rounds. */
   problems: number;
+  /** Keys (`doubtKey`) of the doubts the proofreader resolved. Absent means none. */
+  resolved?: string[];
 }
 
 export interface Entry {
@@ -130,6 +133,25 @@ export function whyNotReady(entry: Entry, pageIds: Set<string>): string | null {
  */
 export function autoInserts(entry: Entry): boolean {
   return !entry.result;
+}
+
+/**
+ * The doubts of an entry's result, worked out again from its grid, so results saved before
+ * doubts existed get them too. Empty when the entry has no result.
+ */
+export function entryDoubts(entry: Entry): Doubt[] {
+  return entry.result ? validateTranscription(entry.result.transcription).doubts : [];
+}
+
+/** The list with doubt `key` of entry `id` marked resolved, or open again when `resolved` is false. */
+export function setResolved(entries: Entry[], id: string, key: string, resolved: boolean): Entry[] {
+  return entries.map((e) => {
+    if (e.id !== id || !e.result) return e;
+    const keys = new Set(e.result.resolved ?? []);
+    if (resolved) keys.add(key);
+    else keys.delete(key);
+    return { ...e, result: { ...e.result, resolved: [...keys] } };
+  });
 }
 
 /**

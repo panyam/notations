@@ -22,15 +22,18 @@ import {
   autoInserts,
   dropPage,
   Entry,
+  entryDoubts,
   entryFacts,
   fromLegacyPhotos,
   moveEntry,
   normalizeEntry,
+  setResolved,
   onlyPart,
   whyNotReady,
 } from "../photo/entries";
-import { describeDoubt } from "../photo/doubts";
+import { applyAlternative, boxInView, doubtKey, locateDoubt, viewAround } from "../photo/doubts";
 import { isBlankNotation, mergeNotation, parseCycle } from "../photo/grid";
+import type { Doubt } from "../photo/grid";
 import type { KnownFacts } from "../photo/prompt";
 import { CropRect, normalizeCrop, prepareImage, PreparedImage } from "../photo/imageUtils";
 import { isPdf, PDF_PAGE_WARN, pdfToImages } from "../photo/pdfPages";
@@ -161,6 +164,23 @@ export class PhotoTranscribePlayground {
   private cropPage = $("pt-crop-page") as HTMLSelectElement;
   private cropTarget: RegionTarget | null = null;
   private cropRect: CropRect | null = null;
+  private doubtsEl = $("pt-doubts");
+  private doubtsEntrySelect = $("pt-doubts-entry") as HTMLSelectElement;
+  private doubtsCount = $("pt-doubts-count");
+  private doubtsResolvedBox = $("pt-doubts-resolved") as HTMLInputElement;
+  private doubtsBody = $("pt-doubts-body");
+  private doubtsList = $("pt-doubts-list");
+  private doubtsMsg = $("pt-doubts-msg");
+  private doubtPhoto = $("pt-doubt-photo");
+  private doubtImg = $("pt-doubt-img") as HTMLImageElement;
+  private doubtBox = $("pt-doubt-box");
+  private doubtPhotoMsg = $("pt-doubt-photo-msg");
+  private doubtWholeBox = $("pt-doubt-whole") as HTMLInputElement;
+  /** The entry whose doubts the strip shows, and the doubt picked in it. */
+  private doubtsEntryId: string | null = null;
+  private selectedDoubt: string | null = null;
+  /** Region images for the photo view, by entry and region, so a click doesn't redo the crop. */
+  private regionPreviews = new Map<string, Promise<PreparedImage>>();
 
   constructor() {
     this.playground = new DockViewPlayground($("dockview-container"), {
@@ -176,6 +196,7 @@ export class PhotoTranscribePlayground {
     });
     this.playground.source = PLACEHOLDER_SOURCE;
     this.setupControls();
+    this.setupDoubts();
     this.renderEntries();
     this.restore();
   }
@@ -639,6 +660,9 @@ export class PhotoTranscribePlayground {
       case "insert":
         this.insertResult(id);
         break;
+      case "doubts":
+        this.showDoubts(id);
+        return;
       case "add-region":
         this.openRegion(id, null);
         break;
@@ -710,9 +734,20 @@ export class PhotoTranscribePlayground {
             ${e.result && !e.inserted ? `<button type="button" class="btn btn-sm" data-action="insert" title="Add this result after the editor's notation">Insert</button>` : ""}
           </div>
           ${status ? `<div class="pt-entry-status ${e.status === "failed" ? "pt-entry-status-failed" : ""}">${escapeHtml(status)}</div>` : ""}
+          ${this.doubtsLink(e)}
         </li>`;
       })
       .join("");
+    this.renderDoubts();
+  }
+
+  /** "3 doubts to check", for an entry with a result; opens the strip on that entry. */
+  private doubtsLink(e: Entry): string {
+    if (!e.result || e.status === "running") return "";
+    const resolved = new Set(e.result.resolved ?? []);
+    const open = entryDoubts(e).filter((d) => d.kind === "reading" && !resolved.has(doubtKey(d))).length;
+    const text = open === 0 ? "No doubts left" : `${open} doubt${open === 1 ? "" : "s"} to check`;
+    return `<button type="button" class="btn btn-sm pt-doubts-link" data-action="doubts">${text}</button>`;
   }
 
   private entryStatus(e: Entry): string {
@@ -738,6 +773,216 @@ export class PhotoTranscribePlayground {
     this.playground.render();
     this.entries = this.entries.map((e) => (e.id === id ? { ...e, inserted: true } : e));
     this.setStatus(`Added "${entry.name}" to the editor.`, "ok");
+  }
+
+  // ---- Doubts ---------------------------------------------------------------------------
+
+  private setupDoubts(): void {
+    this.doubtsEntrySelect.addEventListener("change", () => {
+      this.doubtsEntryId = this.doubtsEntrySelect.value;
+      this.selectedDoubt = null;
+      this.renderDoubts();
+    });
+    this.doubtsResolvedBox.addEventListener("change", () => this.renderDoubts());
+    this.doubtWholeBox.addEventListener("change", () => this.showDoubtPhoto());
+    const hide = $("pt-doubts-hide") as HTMLButtonElement;
+    hide.addEventListener("click", () => {
+      this.doubtsBody.hidden = !this.doubtsBody.hidden;
+      hide.textContent = this.doubtsBody.hidden ? "Show" : "Hide";
+      hide.setAttribute("aria-expanded", String(!this.doubtsBody.hidden));
+    });
+    this.doubtsList.addEventListener("click", (e) => this.onDoubtClick(e));
+  }
+
+  /** Opens the strip on entry `id` and brings it into view. */
+  private showDoubts(id: string): void {
+    this.doubtsEntryId = id;
+    this.selectedDoubt = null;
+    this.doubtsBody.hidden = false;
+    this.renderDoubts();
+    this.doubtsEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  /** The entry the strip shows: the chosen one, or the first with a result. */
+  private doubtsEntry(): Entry | null {
+    const withResult = this.entries.filter((e) => e.result);
+    return withResult.find((e) => e.id === this.doubtsEntryId) ?? withResult[0] ?? null;
+  }
+
+  private renderDoubts(): void {
+    const withResult = this.entries.filter((e) => e.result);
+    const entry = this.doubtsEntry();
+    this.doubtsEl.hidden = !entry;
+    if (!entry) return;
+    this.doubtsEntryId = entry.id;
+    this.doubtsEntrySelect.innerHTML = withResult
+      .map((e) => `<option value="${e.id}" ${e.id === entry.id ? "selected" : ""}>${escapeHtml(e.name)}</option>`)
+      .join("");
+
+    const resolved = new Set(entry.result!.resolved ?? []);
+    const doubts = entryDoubts(entry);
+    const reading = doubts.filter((d) => d.kind === "reading");
+    const filled = doubts.filter((d) => d.kind === "filled");
+    const done = reading.filter((d) => resolved.has(doubtKey(d))).length;
+    this.doubtsCount.textContent = `${reading.length - done} open, ${done} resolved`;
+    const showResolved = this.doubtsResolvedBox.checked;
+    const row = (d: Doubt) => {
+      const key = doubtKey(d);
+      const isResolved = resolved.has(key);
+      if (isResolved && !showResolved) return "";
+      const alts = d.alternatives
+        .map(
+          (a) =>
+            `<button type="button" class="btn" data-alt="${escapeHtml(a)}" title="Use ${escapeHtml(a)} instead">${escapeHtml(a)}</button>`,
+        )
+        .join("");
+      const action = isResolved
+        ? `<button type="button" class="btn" data-reopen title="Mark this doubt open again">Reopen</button>`
+        : `<button type="button" class="btn" data-resolve title="The reading is right">OK</button>`;
+      return `<li class="pt-doubt ${key === this.selectedDoubt ? "pt-doubt-selected" : ""} ${isResolved ? "pt-doubt-resolved" : ""}" data-key="${escapeHtml(key)}">
+        <span class="pt-doubt-where">Line ${d.line}, ${escapeHtml(d.role)} beat ${d.beat}.${d.slot}</span>
+        <span class="pt-doubt-read">${escapeHtml(d.read)}</span>${alts}${action}
+        <span class="pt-doubt-reason">${escapeHtml(d.reason)}</span>
+      </li>`;
+    };
+    const readingRows = reading.map(row).join("");
+    const filledRows = filled.map(row).join("");
+    this.doubtsList.innerHTML =
+      (readingRows || `<li class="pt-muted">No doubts${done ? " left" : ""} in this transcription.</li>`) +
+      (filled.length
+        ? `<li><details class="pt-doubts-filled"><summary>Filled in (${filled.length})</summary><ul class="pt-doubts-list">${filledRows}</ul></details></li>`
+        : "");
+    this.showDoubtPhoto();
+  }
+
+  /** The selected doubt of the strip's entry, if any. */
+  private currentDoubt(): { entry: Entry; doubt: Doubt } | null {
+    const entry = this.doubtsEntry();
+    if (!entry || !this.selectedDoubt) return null;
+    const doubt = entryDoubts(entry).find((d) => doubtKey(d) === this.selectedDoubt);
+    return doubt ? { entry, doubt } : null;
+  }
+
+  private onDoubtClick(e: Event): void {
+    const target = e.target as HTMLElement;
+    const li = target.closest("li.pt-doubt") as HTMLElement | null;
+    const entry = this.doubtsEntry();
+    if (!li || !entry) return;
+    const key = li.dataset.key!;
+    const doubt = entryDoubts(entry).find((d) => doubtKey(d) === key);
+    if (!doubt) return;
+    this.selectedDoubt = key;
+    this.doubtsMsg.textContent = "";
+    const btn = target.closest("button") as HTMLButtonElement | null;
+    if (btn?.dataset.alt != null) {
+      this.useAlternative(entry, doubt, btn.dataset.alt);
+    } else if (btn?.hasAttribute("data-resolve") || btn?.hasAttribute("data-reopen")) {
+      this.entries = setResolved(this.entries, entry.id, key, btn.hasAttribute("data-resolve"));
+      this.saveEntries();
+      this.renderEntries();
+      return;
+    } else {
+      this.goToDoubt(entry, doubt);
+    }
+    this.renderDoubts();
+  }
+
+  /** Why a doubt can't be found in the editor, or null when it can be looked for. */
+  private notInEditor(entry: Entry): string | null {
+    return entry.inserted ? null : `"${entry.name}" isn't in the editor yet. Press Insert on it first.`;
+  }
+
+  /** Selects the doubt's swara in the editor, which marks it in the preview, and scrolls both to it. */
+  private goToDoubt(entry: Entry, doubt: Doubt): void {
+    const why = this.notInEditor(entry);
+    const place = why ? null : locateDoubt(this.playground.source, doubt);
+    if (!place || !place.found) {
+      this.doubtsMsg.textContent = why ?? `Can't find it in the editor: ${(place as { reason: string }).reason}.`;
+      return;
+    }
+    const editor = this.playground.editor!;
+    editor.scrollToLine(this.playground.source.slice(0, place.start).split("\n").length - 3);
+    editor.setSelection(place.start, place.end);
+    editor.focus();
+    editor.editorElement.dispatchEvent(new Event("select"));
+    const mark = document.querySelector("#dockview-container .mark-cursor");
+    mark?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  /**
+   * Puts `alternative` in place of the doubt's slot and marks the doubt resolved. The text goes in
+   * through insertText, so the editor's undo takes it back; where a browser won't, the source is
+   * replaced instead.
+   */
+  private useAlternative(entry: Entry, doubt: Doubt, alternative: string): void {
+    const why = this.notInEditor(entry);
+    const source = this.playground.source;
+    const changed = why ? null : applyAlternative(source, doubt, alternative);
+    if (!changed || !changed.found) {
+      this.doubtsMsg.textContent = why ?? `Can't find it in the editor: ${(changed as { reason: string }).reason}.`;
+      return;
+    }
+    const editor = this.playground.editor!;
+    const place = locateDoubt(source, doubt) as { start: number; end: number };
+    editor.focus();
+    editor.setSelection(place.start, place.end);
+    if (!document.execCommand("insertText", false, alternative)) {
+      this.playground.source = changed.source;
+      this.saveNotation(changed.source);
+      this.playground.render();
+    }
+    editor.setSelection(changed.start, changed.end);
+    this.entries = setResolved(this.entries, entry.id, doubtKey(doubt), true);
+    this.saveEntries();
+    this.renderEntries();
+    this.setStatus(`Line ${doubt.line}, ${doubt.role} beat ${doubt.beat}.${doubt.slot} is now ${alternative}.`, "ok");
+  }
+
+  /** Shows the selected doubt's part of its region, with the beat's box drawn on it. */
+  private async showDoubtPhoto(): Promise<void> {
+    const current = this.currentDoubt();
+    const region = current?.entry.regions[current.doubt.image - 1];
+    const page = region && this.pages.find((p) => p.id === region.pageId);
+    if (!current || !region || !page) {
+      this.doubtPhoto.hidden = true;
+      this.doubtPhotoMsg.textContent = !current
+        ? "Pick a doubt to see where it is in the photo."
+        : "This doubt's page or region is gone.";
+      return;
+    }
+    const { entry, doubt } = current;
+    const cacheKey = `${entry.id}#${doubt.image}#${JSON.stringify(region.crop)}#${page.rotation}`;
+    let prepared = this.regionPreviews.get(cacheKey);
+    if (!prepared) {
+      prepared = this.regionImage(page, region.crop);
+      this.regionPreviews.set(cacheKey, prepared);
+    }
+    const image = await prepared;
+    if (this.selectedDoubt !== doubtKey(doubt)) return;
+    const box = doubt.box;
+    const view = this.doubtWholeBox.checked ? viewAround(null) : viewAround(box);
+    if (this.doubtImg.src !== image.previewUrl) {
+      this.doubtImg.src = image.previewUrl;
+      await this.doubtImg.decode().catch(() => undefined);
+    }
+    const ratio = (view.w * this.doubtImg.naturalWidth) / (view.h * this.doubtImg.naturalHeight || 1);
+    this.doubtPhoto.style.width = `min(100%, ${Math.round(170 * ratio)}px)`;
+    this.doubtPhoto.style.aspectRatio = String(ratio);
+    this.doubtImg.style.width = `${100 / view.w}%`;
+    this.doubtImg.style.left = `${(-view.x / view.w) * 100}%`;
+    this.doubtImg.style.top = `${(-view.y / view.h) * 100}%`;
+    this.doubtBox.hidden = !box;
+    if (box) {
+      const b = boxInView(box, view);
+      Object.assign(this.doubtBox.style, {
+        left: `${b.x * 100}%`,
+        top: `${b.y * 100}%`,
+        width: `${b.w * 100}%`,
+        height: `${b.h * 100}%`,
+      });
+    }
+    this.doubtPhoto.hidden = false;
+    this.doubtPhotoMsg.textContent = box ? "" : "The model gave no box for this one; this is the whole region.";
   }
 
   // ---- Transcription --------------------------------------------------------------------
@@ -830,6 +1075,8 @@ export class PhotoTranscribePlayground {
         },
       });
       if (insertNow) this.insertResult(id);
+      this.doubtsEntryId = id;
+      this.selectedDoubt = null;
       this.rawDetails.open = false;
       this.showReport(result);
       const u = result.usage;
@@ -926,9 +1173,12 @@ export class PhotoTranscribePlayground {
     if (transcription.timing) {
       parts.push(`<h4>Timing</h4><p class="pt-notes">${escapeHtml(transcription.timing)}</p>`);
     }
-    const reading = report.doubts.filter((d) => d.kind === "reading");
-    if (reading.length > 0) {
-      parts.push(`<h4>Doubts</h4>${list(reading.map(describeDoubt))}`);
+    const reading = report.doubts.filter((d) => d.kind === "reading").length;
+    if (reading > 0) {
+      parts.push(
+        `<h4>Doubts</h4><p>${reading} slot(s) could be read another way. They are listed above the editor; ` +
+          `pick one to see it in the photo.</p>`,
+      );
     }
     if (report.checks.length > 0) {
       parts.push(`<h4>Check against the photo</h4>${list(report.checks)}`);
