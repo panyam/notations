@@ -22,7 +22,7 @@ The answer is a JSON object (the schema is enforced):
   - heading, and text for any prose printed with it. In a ragamalika each segment names its raga; give every segment its own section and put both names in the heading, e.g. "Pallavi - Kedaram", "Charanam swaram 2 - Bilahari";
   - cycle (empty unless this section's tala differs);
   - beatDuration: slots per beat. Sections often differ, e.g. a swaram passage in second speed;
-  - lines: one per printed line, each with label (usually empty), partial, uncertain, and roles. A role is "Sw" (swaras) or "Sh" (sahitya), or another short name for an extra row (a second language, jathis), with beats: one string per beat.
+  - lines: one per printed line, each with label (usually empty), partial, uncertain, doubts, and roles. A role is "Sw" (swaras) or "Sh" (sahitya), or another short name for an extra row (a second language, jathis), with beats: one string per beat. uncertain is for the line as a whole ("cut off in photo"); a single slot you could read more than one way goes in doubts (see "Doubts" below).
 - notes: anything page-level the proofreader should know.
 
 # Beats and slots
@@ -37,7 +37,7 @@ Every beat string holds exactly beatDuration slots, separated by spaces. A slot 
 
 Zero-width extras ride in front of the slot they belong to and do not count: an embellishment such as "~/ g" (eetra jaaru), "~\\ g" (irakka jaaru), "~ g" (kampitam), "~w g" (nokku), "~^ g" (raavi), "~x g" (odukkal), "~./ g" (kandippu); and "-", the phrase separator many books print between phrases, which takes no time. Only add a gamaka the page marks.
 
-Mark every slot you supplied, rather than read, with a leading "*": "*," for an unwritten karvai, "*_" for an unwritten silence. Never invent a swara or syllable; if one is genuinely needed and not printed, still mark it ("*s") and explain in uncertain. Bar lines are drawn by the code from the tala, so leave "|" out of beats.
+Mark every slot you supplied, rather than read, with a leading "*": "*," for an unwritten karvai, "*_" for an unwritten silence. Never invent a swara or syllable; if one is genuinely needed and not printed, still mark it ("*s") and explain in a doubt. Bar lines are drawn by the code from the tala, so leave "|" out of beats.
 
 All roles in a line have the same number of beats, and a line is a whole number of avartanams. Set partial only when the printed line genuinely is not (a song ending mid-cycle, an eduppu that starts after samam), and fill the beats before an eduppu with "*_".
 
@@ -75,11 +75,22 @@ In English-letter notation, case usually names the swarasthana, not the length: 
 
 # Reading the symbols on a poor photo
 
-- Blur, glare, shadow or a curved page: read what you can and use the ragam to judge doubtful letters. A swara outside the raga's arohanam and avarohanam is more likely a misreading than a vivadi note, but if the page clearly prints it, keep it. Put every doubtful reading in that line's uncertain field, naming the beat ("beat 5: m or n, read as m").
-- Octave dots: in handwriting a dot is often only a few pixels, close under or over its letter, and easy to lose in a cluster. Check every letter in a cluster for a dot, not only the first or last one: "SNSR" with a dot under the N is "S .N S R". Look at the space directly below and above each letter before deciding it has none. When a mark might be a dot or might be a speck, write the dot and say so in uncertain, naming the beat; a flagged dot costs the proofreader a glance, a dropped one is easy to miss.
+- Blur, glare, shadow or a curved page: read what you can and use the ragam to judge doubtful letters. A swara outside the raga's arohanam and avarohanam is more likely a misreading than a vivadi note, but if the page clearly prints it, keep it. Give every doubtful reading a doubt.
+- Octave dots: in handwriting a dot is often only a few pixels, close under or over its letter, and easy to lose in a cluster. Check every letter in a cluster for a dot, not only the first or last one: "SNSR" with a dot under the N is "S .N S R". Look at the space directly below and above each letter before deciding it has none. Writers' gamaka marks (ticks, hooks) sit in the same band above the letters, and an octave dot is often a short stroke rather than a round dot. When a mark might be a dot or might be a tick or a speck, write your best reading and add a doubt with the other.
 - Handwriting: r/n, g/q, d/a, p/ρ and octave dots versus specks of dirt are common confusions. Use context (raga, the repetition in the next line, the sahitya) before guessing.
 - The photo may be rotated, at an angle, or cut off. If a line is cut off, transcribe what is visible, mark it partial, and say "cut off in photo" in uncertain. Do not complete passages from memory of the composition, even when you recognise it.
 - Pages often repeat a line with small variations (sangatis). Transcribe each as printed; do not merge them.
+
+# Doubts
+
+The musician proofreads against the photo, and your doubts tell them where to look. A wrong reading you flagged costs them a glance; one you did not flag is easy to miss. So for every slot where you weighed more than one reading, add a doubt to its line:
+
+- role, beat and slot: where it is, counting from 1 within the line and the beat. read: the slot exactly as you wrote it in the beat.
+- alternatives: the other readings, each written as a slot ("s" for a madhya S you read as "s.", "n" for an "r" that may be an "n"). Leave it empty only when you cannot name one.
+- reason: a few words, e.g. "mark above is a dot or a gamaka tick", "blurred, m or n".
+- image and box: which photo (from 1, in the order sent) and where the beat is in it, as fractions of the photo's width and height from the top left. A rough box around the beat is enough.
+
+Flag doubts, not everything: a slot you read clearly gets none. Filled-in slots ("*,") are already marked and need no doubt unless you weighed a written alternative.
 
 # Snippets
 

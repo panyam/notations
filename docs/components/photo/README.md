@@ -19,6 +19,7 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
 | `grid.ts` | The beat-grid JSON schema the model fills, `validateTranscription` (located errors), `toNotation` (DSL generation), `mergeNotation` (append a snippet) |
 | `transcriber.ts` | Claude call (streaming, structured output, adaptive thinking, server-side fallback) and the repair loop |
 | `notationChecks.ts` | Runs the real parser on generated DSL; alignment warnings |
+| `doubts.ts` | Finds a doubt's slot in the editor's text (`locateDoubt`), and writes doubts for reports |
 | `pdfPages.ts` | Renders each page of an uploaded PDF to a PNG with pdf.js, loaded on demand. Each page then works like a photo |
 | `entries.ts` | The transcription list: each entry's name, ragam, regions and last result, and the rules for when a result goes into the editor |
 | `photoStore.ts` | IndexedDB store for the page: uploaded files (a PDF as the PDF), pages with rotation, transcription entries, and the editor text |
@@ -46,8 +47,15 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
 4. `validateTranscription` reports problems with locations ("Pallavi, line 2, Sw, beat 6 has 3
    slots, needs 4"); a user-given talam is enforced. Errors go back to the model, up to 2 rounds.
 5. `toNotation` writes the DSL, drawing `|`/`||` from the tala, so roles and avartanams line up
-   by construction. Filled-in beats and doubtful readings become `//` comments.
-6. On the page, an entry's first result goes after the editor's content. `mergeNotation` adds the
+   by construction. Each grid line gets its own `\line()`. A line-wide note from the model
+   becomes a `// check:` comment; nothing else goes into the notation.
+6. Doubts belong to the transcription, not the notation (#114). The model lists each slot it
+   could read more than one way: the slot, the other readings, a reason, and a box around the
+   beat in the photo. Filled-in units are doubts of their own kind. `locateDoubt` (`doubts.ts`)
+   finds a doubt's slot in the editor's current text by heading, line, role, beat and slot,
+   through the parser's source ranges, so it still works after hand edits. The CLI's report
+   lists every doubt with its `file:line:column`.
+7. On the page, an entry's first result goes after the editor's content. `mergeNotation` adds the
    snippet and merges its metadata into the single front-matter block, because front matter may
    only open a document. An empty editor just takes the notation. A re-run keeps its result in
    the entry until you press Insert, since the editor may already hold the first result with
@@ -137,9 +145,9 @@ added to it.
 
 ## Known misses
 
-- **Octave dots the page doesn't show.** The notebook dots only some lower-octave notes. The
-  model writes a dot it can see, and flags the doubtful ones in the report. At normal effort it
-  sometimes adds a dot from the phrase shape and says so. Check the flagged beats.
+- **Octave dots among gamaka marks.** The notebook dots only some notes, and its gamaka ticks sit
+  in the same band above the letters. An octave dot can be a short stroke rather than a dot. The
+  model writes its best reading and lists the other as a doubt. Check the doubts.
 
 ## Effort: normal against careful
 

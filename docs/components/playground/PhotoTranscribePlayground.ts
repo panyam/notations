@@ -29,6 +29,7 @@ import {
   onlyPart,
   whyNotReady,
 } from "../photo/entries";
+import { describeDoubt } from "../photo/doubts";
 import { isBlankNotation, mergeNotation, parseCycle } from "../photo/grid";
 import type { KnownFacts } from "../photo/prompt";
 import { CropRect, normalizeCrop, prepareImage, PreparedImage } from "../photo/imageUtils";
@@ -847,7 +848,7 @@ export class PhotoTranscribePlayground {
           "Transcribed, but some lines still do not add up. See below and fix them in the editor.",
           "error",
         );
-      } else if (result.report.checks.length > 0 || result.report.inferredSlots > 0) {
+      } else if (result.report.checks.length > 0 || result.report.doubts.length > 0) {
         this.setStatus("Transcribed. Check the marked spots against the photo; see below.", "ok");
       } else {
         this.setStatus(`Transcribed ${result.check.lineCount} line(s). Proofread it against the photo.`, "ok");
@@ -925,15 +926,18 @@ export class PhotoTranscribePlayground {
     if (transcription.timing) {
       parts.push(`<h4>Timing</h4><p class="pt-notes">${escapeHtml(transcription.timing)}</p>`);
     }
-    if (report.inferredSlots > 0) {
-      parts.push(
-        `<h4>Filled in</h4><p>${report.inferredSlots} unit(s) were not written on the page and were placed from ` +
-          `spacing and alignment. Each line that has them carries a <code>// unwritten units filled in</code> ` +
-          `comment naming the beats.</p>`,
-      );
+    const reading = report.doubts.filter((d) => d.kind === "reading");
+    if (reading.length > 0) {
+      parts.push(`<h4>Doubts</h4>${list(reading.map(describeDoubt))}`);
     }
     if (report.checks.length > 0) {
       parts.push(`<h4>Check against the photo</h4>${list(report.checks)}`);
+    }
+    if (report.inferredSlots > 0) {
+      parts.push(
+        `<h4>Filled in</h4><p>${report.inferredSlots} unit(s) were not written on the page and were placed from ` +
+          `spacing and alignment.</p>`,
+      );
     }
     if (transcription.notes?.length) {
       parts.push(`<h4>Notes from the model</h4>${list(transcription.notes)}`);
