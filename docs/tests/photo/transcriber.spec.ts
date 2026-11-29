@@ -199,7 +199,7 @@ describe("known facts", () => {
   test("a ragam the user gave wins over the one read from the page", async () => {
     const { client } = fakeClient([{ text: GOOD.replace('"value":"Mohanam"', '"value":"KEDHARM"') }]);
     const r = await transcribe(client, { images: IMG, known: { ragams: "Kedaram" } });
-    expect(r.notation).toContain('ragam: "Kedaram"');
+    expect(r.notation).toContain('Ragam: "Kedaram"');
     expect(r.notation).not.toContain("KEDHARM");
     expect(r.transcription.metadata).toEqual([{ key: "ragam", value: "Kedaram" }]);
   });
