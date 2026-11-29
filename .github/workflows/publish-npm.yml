@@ -26,4 +26,5 @@ jobs:
       # shared workflow defaults this to '12', and action-setup refuses two versions.
       pnpm-version: ''
       node-version: '22'
-      test-command: pnpm run check:esm && pnpm run lint && pnpm test
+      # links.spec needs the song pages in CI, so build them first, as ci.yml does (#71).
+      test-command: pnpm run library && pnpm run check:esm && pnpm run lint && pnpm test
