@@ -139,6 +139,8 @@ added to it.
 
 ## Gotchas
 
+- Without a `\line()`, the parser runs every row of a section into one notation line, so
+  `toNotation` writes one per grid line, and `locateDoubt` counts on it (#114).
 - Do not run Prettier over all of `docs/components`; it reformats unrelated files. Format the
   photo files by path.
 - Keep tests in `docs/tests/`, not beside components: the docs webpack build emits `.d.ts` files
