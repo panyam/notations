@@ -33,6 +33,7 @@ import {
 } from "../photo/entries";
 import { applyAlternative, boxInView, doubtKey, locateDoubt, viewAround } from "../photo/doubts";
 import { isBlankNotation, mergeNotation, parseCycle } from "../photo/grid";
+import { readHeader, SongHeader, TALAMS, talamName } from "../photo/songHeader";
 import type { Doubt } from "../photo/grid";
 import type { KnownFacts } from "../photo/prompt";
 import { CropRect, normalizeCrop, prepareImage, PreparedImage } from "../photo/imageUtils";
@@ -57,19 +58,6 @@ const PLACEHOLDER_SOURCE = `// Your transcription will appear here.
 // You can edit the result; the preview updates as you type.
 `;
 
-/** Talams a transcription can pick, as cycles. "Other..." takes a typed cycle. */
-const TALAMS: Array<[string, string]> = [
-  ["|4|2|2|", "Adi (4+2+2)"],
-  ["|2|4|", "Rupakam (2+4)"],
-  ["|4|2|", "Rupakam (4+2)"],
-  ["|3|2|2|", "Misra Chapu (3+2+2)"],
-  ["|2|3|", "Khanda Chapu (2+3)"],
-  ["|4|2|4|4|", "Dhruva (4+2+4+4)"],
-  ["|4|2|4|", "Matya (4+2+4)"],
-  ["|7|1|2|", "Jhampa (7+1+2)"],
-  ["|5|5|2|2|", "Ata (5+5+2+2)"],
-  ["|4|", "Eka (4)"],
-];
 const KNOWN_CYCLES = new Set(TALAMS.map(([cycle]) => cycle));
 const SWARAS_PER_BEAT = [1, 2, 3, 4, 6, 8];
 
@@ -148,6 +136,8 @@ export class PhotoTranscribePlayground {
   private enhanceBox = $("pt-enhance") as HTMLInputElement;
   private carefulBox = $("pt-careful") as HTMLInputElement;
   private hintsInput = $("pt-hints") as HTMLTextAreaElement;
+  private titleInput = $("pt-song-title") as HTMLInputElement;
+  private composerInput = $("pt-song-composer") as HTMLInputElement;
   /** Entries whose talam is set to "Other..." while the cycle is still being typed. Not saved. */
   private customCycle = new Set<string>();
   private caseSelect = $("pt-case") as HTMLSelectElement;
@@ -761,14 +751,24 @@ export class PhotoTranscribePlayground {
     return `Done (${problems}${cost}).`;
   }
 
+  /**
+   * The song header for inserting `entry`: the title and composer from step 3, and the entry's
+   * own ragam and talam. Empty fields leave it to the model's reading of the page.
+   */
+  private songHeader(entry: Entry): SongHeader {
+    return {
+      title: this.titleInput.value.trim(),
+      composer: this.composerInput.value.trim(),
+      ragam: entry.ragams.trim(),
+      talam: talamName(entry.cycle),
+    };
+  }
+
   /** Appends an entry's last result after the editor's notation. */
   private insertResult(id: string): void {
     const entry = this.entries.find((e) => e.id === id);
     if (!entry?.result) return;
-    const existing = this.playground.source;
-    this.playground.source = isBlankNotation(existing)
-      ? entry.result.notation
-      : mergeNotation(existing, entry.result.transcription);
+    this.playground.source = mergeNotation(this.playground.source, entry.result.transcription, this.songHeader(entry));
     this.saveNotation(this.playground.source);
     this.playground.render();
     this.entries = this.entries.map((e) => (e.id === id ? { ...e, inserted: true } : e));
@@ -1256,6 +1256,9 @@ export class PhotoTranscribePlayground {
       if (notation && !isBlankNotation(notation)) {
         this.playground.source = notation;
         this.playground.render();
+        const header = readHeader(notation);
+        if (!this.titleInput.value) this.titleInput.value = header.title ?? "";
+        if (!this.composerInput.value) this.composerInput.value = header.composer ?? "";
       }
       let saved = await store.pages();
       let entries = await store.entries();

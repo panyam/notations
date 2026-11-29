@@ -19,7 +19,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { doubtsReport } from "../components/photo/doubts";
-import { mergeNotation, parseCycle } from "../components/photo/grid";
+import { mergeNotation, parseCycle, toNotation } from "../components/photo/grid";
+import { SongHeader, talamName } from "../components/photo/songHeader";
 import type { KnownFacts } from "../components/photo/prompt";
 import { formatCost } from "../components/photo/pricing";
 import { transcribe, TranscribeImage } from "../components/photo/transcriber";
@@ -33,6 +34,8 @@ const USAGE = `usage: transcribe-photos.ts FILE... [options]
                        fractions from the top left (0,0.05,1,0.2 = the top fifth).
                        It is cut at 300 dpi, so small marks like octave dots
                        survive. Crop images before passing them in.
+  --title TEXT         the song's title, for the front matter and the library
+  --composer TEXT      the song's composer
   --ragams TEXT        raga, or ragamalika ragas in order
   --talam CYCLE        e.g. "|4|2|2|" (Adi); enforced
   --npb N              swaras per beat in the normally written sections
@@ -175,6 +178,13 @@ async function main(): Promise<number> {
   const outDir = String(opts.out || ".");
   const name = String(opts.name || path.basename(files[0], path.extname(files[0])));
   fs.mkdirSync(outDir, { recursive: true });
+  const header: SongHeader = {
+    title: opts.title ? String(opts.title) : "",
+    composer: opts.composer ? String(opts.composer) : "",
+    ragam: known.ragams ?? "",
+    talam: talamName(known.cycle),
+  };
+  const notation = toNotation(result.transcription, { header });
   const report = [
     `model: ${result.model}`,
     `rounds: ${result.attempts.length} (errors per round: ${result.attempts.map((a) => a.report.errors.length).join(", ")})`,
@@ -189,13 +199,13 @@ async function main(): Promise<number> {
     "check against the photo:",
     ...result.report.checks.map((c) => `  - ${c}`),
     "",
-    ...doubtsReport(result.report.doubts, result.notation, `${name}.sng`),
+    ...doubtsReport(result.report.doubts, notation, `${name}.sng`),
     "",
     "model notes:",
     ...result.transcription.notes.map((n) => `  - ${n}`),
   ].join("\n");
-  fs.writeFileSync(path.join(outDir, `${name}.sng`), result.notation);
-  if (appendTo) fs.writeFileSync(appendTo, mergeNotation(existing, result.transcription));
+  fs.writeFileSync(path.join(outDir, `${name}.sng`), notation);
+  if (appendTo) fs.writeFileSync(appendTo, mergeNotation(existing, result.transcription, header));
   fs.writeFileSync(path.join(outDir, `${name}.grid.json`), JSON.stringify(result.transcription, null, 2) + "\n");
   fs.writeFileSync(path.join(outDir, `${name}.report.txt`), report + "\n");
   process.stdout.write(report + "\n\n" + `Wrote ${path.join(outDir, name)}.{sng,grid.json,report.txt}\n`);

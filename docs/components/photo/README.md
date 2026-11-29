@@ -19,6 +19,7 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
 | `grid.ts` | The beat-grid JSON schema the model fills, `validateTranscription` (located errors), `toNotation` (DSL generation), `mergeNotation` (append a snippet) |
 | `transcriber.ts` | Claude call (streaming, structured output, adaptive thinking, server-side fallback) and the repair loop |
 | `notationChecks.ts` | Runs the real parser on generated DSL; alignment warnings |
+| `songHeader.ts` | The song's front matter and title in the library's form; talam names; `readHeader` for the page's fields |
 | `doubts.ts` | Finds a doubt's slot in the editor's text (`locateDoubt`), and writes doubts for reports |
 | `pdfPages.ts` | Renders each page of an uploaded PDF to a PNG with pdf.js, loaded on demand. Each page then works like a photo |
 | `entries.ts` | The transcription list: each entry's name, ragam, regions and last result, and the rules for when a result goes into the editor |
@@ -61,7 +62,10 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
    the entry; a re-run starts again with none.
 7. On the page, an entry's first result goes after the editor's content. `mergeNotation` adds the
    snippet and merges its metadata into the single front-matter block, because front matter may
-   only open a document. An empty editor just takes the notation. A re-run keeps its result in
+   only open a document. The song header (`songHeader.ts`, #115) follows notation_demos: step 3's
+   title becomes a `> # Title` line, and `Composer`, `Ragam` and `Talam` come from step 3 and each
+   entry's ragam and talam. The model's reading of the page fills only what those leave empty. A
+   second ragam makes the song `Ragamalika`. `\cycle` and `\beatDuration` repeat only on a change. An empty editor just takes the notation. A re-run keeps its result in
    the entry until you press Insert, since the editor may already hold the first result with
    hand fixes. Clear empties the editor for a new song.
 
@@ -107,8 +111,8 @@ cd docs && NOTATIONS_DOCS_ENV=dev NOTATIONS_DOCS_PORT=:8085 go run .
 
 # CLI (needs ANTHROPIC_API_KEY; PDFs need pdftoppm and pdfinfo from poppler)
 pnpm run transcribe:photos notebook.pdf --page 1 --crop 0,0.048,0.96,0.183 \
-  --only "Pallavi - Kedaram" --talam "|4|2|2|" --npb 4 --case swarasthana \
-  --append song.sng --out out/
+  --only "Pallavi - Kedaram" --ragams Kedaram --talam "|4|2|2|" --npb 4 --case swarasthana \
+  --title "Valachi Vachi" --composer "Patnam Subramanya Iyer" --append song.sng --out out/
 ```
 
 `--crop x,y,w,h` takes fractions of the page from the top left and cuts the region at 300 dpi,

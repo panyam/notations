@@ -23,6 +23,17 @@
  *   between roles and avartanams holds by construction.
  */
 
+import {
+  headerField,
+  headerFor,
+  headerLines,
+  lastLayout,
+  RAGAMALIKA,
+  readHeader,
+  SongHeader,
+  titleLine,
+} from "./songHeader";
+
 export interface MetadataEntry {
   key: string;
   value: string;
@@ -533,9 +544,21 @@ function yamlLine(key: string, value: string): string | null {
   return `${k}: ${JSON.stringify(value.trim())}`; // a JSON string is a valid YAML scalar
 }
 
+/** The model's metadata other than the song header's fields, which `headerFor` handles. */
 function metadataLines(t: Transcription): string[] {
-  return (t.metadata || []).map((m) => yamlLine(m.key, m.value)).filter((l): l is string => l != null);
+  return (t.metadata || [])
+    .filter((m) => !headerField(m.key))
+    .map((m) => yamlLine(m.key, m.value))
+    .filter((l): l is string => l != null);
 }
+
+/** Front matter lines for a transcription: the song header first, then the rest of what was read. */
+function frontMatter(t: Transcription, given: SongHeader): string[] {
+  return [...headerLines(headerFor(t, given)), ...metadataLines(t)];
+}
+
+/** A front matter line's key, lower case. */
+const lineKey = (line: string) => line.slice(0, line.indexOf(":")).trim().toLowerCase();
 
 const FRONT_MATTER = /^\s*---\n([\s\S]*?)\n---[ \t]*(\n|$)/;
 
@@ -547,28 +570,42 @@ export function isBlankNotation(source: string): boolean {
 /**
  * Appends a transcribed snippet to notation already in the editor.
  *
- * Front matter may only open a document, so the snippet's metadata is merged into the existing
- * front matter (keys already there are kept as the user has them), or a new block is put at the
- * top. The snippet itself follows the existing notation, with its own \cycle and \beatDuration
- * so it reads correctly whatever came before.
+ * Front matter may only open a document, so the snippet's front matter is merged into the
+ * existing block, or a new block goes at the top. Keys already there are kept as the user has
+ * them, matched in any spelling the library reads (`Raga`, `ragam`, `Ragam`). One exception: a
+ * snippet given a different ragam makes the song's ragam `Ragamalika`. The title line goes in only
+ * when the source has none. The snippet repeats \cycle and \beatDuration only where they differ
+ * from the last ones in the source.
  */
-export function mergeNotation(existing: string, t: Transcription): string {
-  if (isBlankNotation(existing)) return toNotation(t);
-  const body = toNotation(t, { metadata: false });
+export function mergeNotation(existing: string, t: Transcription, given: SongHeader = {}): string {
+  if (isBlankNotation(existing)) return toNotation(t, { header: given });
+  const header = headerFor(t, given);
+  const body = toNotation(t, { metadata: false, after: lastLayout(existing) });
   let head = existing.replace(/\s+$/, "");
-  const meta = metadataLines(t);
-  if (meta.length > 0) {
-    const fm = FRONT_MATTER.exec(head);
-    if (fm) {
-      const have = new Set(Array.from(fm[1].matchAll(/^([A-Za-z0-9_]+):/gm)).map((m) => m[1].toLowerCase()));
-      const add = meta.filter((l) => !have.has(l.slice(0, l.indexOf(":"))));
-      if (add.length > 0) {
-        const block = `---\n${fm[1]}\n${add.join("\n")}\n---\n`;
-        head = block + head.slice(fm[0].length);
-      }
-    } else {
-      head = `---\n${meta.join("\n")}\n---\n` + head;
+  const meta = frontMatter(t, given);
+  const fm = FRONT_MATTER.exec(head);
+  if (fm) {
+    let lines = fm[1].split("\n");
+    const fieldOf = (line: string) => headerField(lineKey(line)) ?? lineKey(line);
+    const have = new Set(lines.filter((l) => l.includes(":")).map(fieldOf));
+    const ragamAt = lines.findIndex((l) => l.includes(":") && headerField(lineKey(l)) === "ragam");
+    const was = ragamAt >= 0 ? readHeader(`---\n${lines[ragamAt]}\n---\n`).ragam : undefined;
+    // Only a ragam the person gave counts: the model's reading of a heading ("KEDHARM") differs
+    // from the user's spelling without the section being in another ragam.
+    const now = given.ragam?.trim();
+    if (was && now && was.toLowerCase() !== now.toLowerCase() && was !== RAGAMALIKA) {
+      lines = lines.map((l, i) => (i === ragamAt ? `${l.slice(0, l.indexOf(":"))}: ${JSON.stringify(RAGAMALIKA)}` : l));
     }
+    const add = meta.filter((l) => !have.has(fieldOf(l)));
+    if (add.length > 0 || lines.join("\n") !== fm[1]) {
+      head = `---\n${[...lines, ...add].join("\n")}\n---\n` + head.slice(fm[0].length);
+    }
+  } else if (meta.length > 0) {
+    head = `---\n${meta.join("\n")}\n---\n` + head;
+  }
+  if (header.title && !/^>\s*#\s+\S/m.test(head)) {
+    const at = FRONT_MATTER.exec(head)?.[0].length ?? 0;
+    head = head.slice(0, at) + `${titleLine(header.title)}\n\n` + head.slice(at).replace(/^\n+/, "");
   }
   return `${head}\n\n${body}`;
 }
@@ -583,16 +620,31 @@ function comment(text: string): string {
  * they belong to the transcription, and the report lists them (#114). A line-wide note from the
  * model becomes a `// check:` comment.
  */
-export function toNotation(t: Transcription, options: { metadata?: boolean } = {}): string {
+export function toNotation(
+  t: Transcription,
+  options: {
+    /** False leaves out the front matter and the title, for a snippet going after other notation. */
+    metadata?: boolean;
+    /** The song header the person gave; the model's reading fills what it leaves out. */
+    header?: SongHeader;
+    /** The layout in force before this snippet, so \cycle and \beatDuration repeat only on a change. */
+    after?: { cycle: string | null; beatDuration: number | null };
+  } = {},
+): string {
   const out: string[] = [];
-  const meta = metadataLines(t);
-  if (meta.length > 0 && options.metadata !== false) out.push("---", ...meta, "---");
+  if (options.metadata !== false) {
+    const meta = frontMatter(t, options.header ?? {});
+    if (meta.length > 0) out.push("---", ...meta, "---");
+    const title = headerFor(t, options.header ?? {}).title;
+    if (title) out.push(titleLine(title), "");
+  }
 
   const docCycle = parseCycle(t.cycle) || [4, 2, 2];
   const cycleText = (angas: number[]) => `\\cycle("|${angas.join("|")}|")`;
-  out.push(cycleText(docCycle));
+  const before = options.after?.cycle ? parseCycle(options.after.cycle) : null;
+  if (!before || before.join(",") !== docCycle.join(",")) out.push(cycleText(docCycle));
   let curCycle = docCycle.join(",");
-  let curBd = -1;
+  let curBd = options.after?.beatDuration ?? -1;
 
   const declared = new Set(["Sw", "Sh"]);
   for (const section of t.sections || []) {

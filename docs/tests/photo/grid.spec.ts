@@ -122,7 +122,7 @@ describe("toNotation", () => {
       metadata: [{ key: "Title", value: 'Ninnu: "Kori"' }],
     });
     const dsl = toNotation(t);
-    expect(dsl).toContain('title: "Ninnu: \\"Kori\\""');
+    expect(dsl).toContain('> # Ninnu: "Kori"');
     expect(dsl).toContain("> #### Pallavi");
     expect(dsl).toContain("\\beatDuration(2)");
     expect(dsl).toContain("Sw: s , r g m , , , | p , d , | n s. , , ||");
@@ -290,9 +290,9 @@ describe("mergeNotation (adding a snippet after earlier ones)", () => {
     );
     doc = mergeNotation(doc, snippet("Charanam"));
     expect(doc.match(/^---$/gm)).toHaveLength(2);
-    expect(doc).toContain('ragam: "Mohanam"');
+    expect(doc).toContain('Ragam: "Mohanam"');
     expect(doc).not.toContain("ignored, already set");
-    expect(doc).toContain('composer: "X"');
+    expect(doc).toContain('Composer: "X"');
     expect(doc.indexOf("Pallavi")).toBeLessThan(doc.indexOf("Anupallavi"));
     expect(doc.indexOf("Anupallavi")).toBeLessThan(doc.indexOf("Charanam"));
     const check = checkNotation(doc);
@@ -305,7 +305,7 @@ describe("mergeNotation (adding a snippet after earlier ones)", () => {
       '\\cycle("|4|2|2|")\nSw: s r g m p d n s.\n',
       snippet("Charanam", [{ key: "talam", value: "Adi" }]),
     );
-    expect(doc.startsWith('---\ntalam: "Adi"\n---\n\\cycle')).toBe(true);
+    expect(doc.startsWith('---\nTalam: "Adi"\n---\n\\cycle')).toBe(true);
     expect(checkNotation(doc).errors).toEqual([]);
   });
 });

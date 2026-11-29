@@ -54,6 +54,14 @@ bodyClass: "playground-page"
             <h3>3. About the notebook <span class="pt-muted">(optional)</span></h3>
             <p class="pt-muted">How this writer notates, across every transcription. Each transcription sets its
                 own ragam, talam and swaras per beat.</p>
+            <label class="pt-field">Title
+                <input id="pt-song-title" class="pt-input" placeholder="e.g. Valachi Vachi" autocomplete="off">
+            </label>
+            <label class="pt-field">Composer
+                <input id="pt-song-composer" class="pt-input" placeholder="e.g. Patnam Subramanya Iyer" autocomplete="off">
+            </label>
+            <p class="pt-muted">Title and composer go into the editor's front matter on the next Insert. Each
+                transcription's ragam and talam go there too; two ragams make it a ragamalika.</p>
             <label class="pt-field">Letter case means
                 <select id="pt-case" class="pt-input">
                     <option value="">Work it out</option>
@@ -62,7 +70,7 @@ bodyClass: "playground-page"
                 </select>
             </label>
             <textarea id="pt-hints" class="pt-input" rows="3"
-                placeholder="Anything else: composer, how this writer marks things, e.g. &quot;underline means double speed, the ticks above are gamakas&quot;"></textarea>
+                placeholder="Anything else: how this writer marks things, e.g. &quot;underline means double speed, the ticks above are gamakas&quot;"></textarea>
         </section>
 
         <section class="pt-section">
