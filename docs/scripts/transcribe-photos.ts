@@ -18,6 +18,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { doubtsReport } from "../components/photo/doubts";
 import { mergeNotation, parseCycle } from "../components/photo/grid";
 import type { KnownFacts } from "../components/photo/prompt";
 import { formatCost } from "../components/photo/pricing";
@@ -181,13 +182,14 @@ async function main(): Promise<number> {
     `tokens: ${result.usage.inputTokens} in (${result.usage.cacheReadTokens} cached, ${result.usage.cacheWriteTokens} written to cache), ${result.usage.outputTokens} out`,
     `estimated cost: ${formatCost(result.costUsd)} (the Anthropic Console has the actual bill)`,
     `timing: ${result.transcription.timing}`,
-    `filled-in units: ${result.report.inferredSlots}`,
     "",
     "still wrong:",
     ...[...result.report.errors, ...result.check.errors].map((e) => `  - ${e}`),
     "",
     "check against the photo:",
     ...result.report.checks.map((c) => `  - ${c}`),
+    "",
+    ...doubtsReport(result.report.doubts, result.notation, `${name}.sng`),
     "",
     "model notes:",
     ...result.transcription.notes.map((n) => `  - ${n}`),

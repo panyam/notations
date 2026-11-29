@@ -117,7 +117,7 @@ describe("validateTranscription", () => {
 });
 
 describe("toNotation", () => {
-  test("writes DSL that parses, with bars from the tala and the inferred spots commented", () => {
+  test("writes DSL that parses, with bars from the tala, a line's check, and no filled-in comments", () => {
     const t = adi([line(SW, SH, { uncertain: "beat 7: n or r" })], {
       metadata: [{ key: "Title", value: 'Ninnu: "Kori"' }],
     });
@@ -128,17 +128,28 @@ describe("toNotation", () => {
     expect(dsl).toContain("Sw: s , r g m , , , | p , d , | n s. , , ||");
     expect(dsl).toContain("Sh: Sa , ri ga ma , , , | pa , dha , | ni sa , , ||");
     expect(dsl).toContain("// check: beat 7: n or r");
-    expect(dsl).toContain("// unwritten units filled in at beats 1, 3-6, 8 (Sw, Sh)");
+    expect(dsl).not.toContain("unwritten");
     const check = checkNotation(dsl);
     expect(check.errors).toEqual([]);
     expect(check.warnings).toEqual([]);
   });
 
-  test("names filled-in beats per role when the roles differ", () => {
+  test("each grid line is its own notation line, with or without a label", () => {
+    const dsl = toNotation(adi([line(SW, SH), line(SW, SH, { label: "2" }), line(SW)]));
+    expect(checkNotation(dsl).lineCount).toBe(3);
+  });
+
+  test("lists filled-in slots per role as doubts when the roles differ", () => {
     const sw = ["s r", "g *,", "m p", "d n", "s. r.", "g. m.", "p. *,", "*, *,"];
     const sh = ["a b", "c d", "e f", "g h", "i j", "k l", "m n", "o *,"];
-    const dsl = toNotation(adi([line(sw, sh)]));
-    expect(dsl).toContain("// unwritten units filled in at beats 2 (Sw), 7 (Sw), 8 (Sw, Sh)");
+    const filled = validateTranscription(adi([line(sw, sh)])).doubts.filter((d) => d.kind === "filled");
+    expect(filled.map((d) => `${d.role} ${d.beat}.${d.slot}`)).toEqual([
+      "Sw 2.2",
+      "Sw 7.2",
+      "Sw 8.1",
+      "Sw 8.2",
+      "Sh 8.2",
+    ]);
   });
 
   test("per-section speed and tala, extra roles, groups and gamakas all parse", () => {

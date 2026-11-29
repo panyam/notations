@@ -10,7 +10,9 @@
  *
  * where every beat must hold exactly `beatDuration` slots. Unwritten units have to be placed
  * somewhere, and the model marks each one it supplied with a leading `*` ("*,"), so the
- * proofreader can see what was read and what was inferred.
+ * proofreader can see what was read and what was inferred. Each line also lists its doubts: a
+ * slot the model could read more than one way, with the other readings, why, and where the beat
+ * is in the photo (#114).
  *
  * This module then does everything that can be done mechanically:
  *
@@ -37,8 +39,40 @@ export interface GridLine {
   /** True when the line is deliberately not a whole number of avartanams (an ending, an eduppu). */
   partial: boolean;
   roles: GridRole[];
-  /** What a proofreader should check on this line; empty when nothing. */
+  /** What a proofreader should check about the line as a whole; empty when nothing. */
   uncertain: string;
+  /**
+   * Slots the model could read more than one way. The schema requires it; it is optional here
+   * because results saved before #114 have none.
+   */
+  doubts?: GridDoubt[];
+}
+
+/** Where something is in a photo, as fractions of its width and height from the top left. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A slot the model could read more than one way, as the model reports it. */
+export interface GridDoubt {
+  role: string;
+  /** 1-based beat in the line. */
+  beat: number;
+  /** 1-based slot in the beat. */
+  slot: number;
+  /** The slot as written in the beat, so a miscounted beat or slot can be caught. */
+  read: string;
+  /** Other readings, each a valid slot, e.g. "s" for a dot that may be a gamaka tick. */
+  alternatives: string[];
+  /** Why the reading is in doubt, in a few words. */
+  reason: string;
+  /** 1-based photo the beat is in, in the order the photos were sent. */
+  image: number;
+  /** The beat's place in that photo. */
+  box: Box;
 }
 
 export interface GridSection {
@@ -99,7 +133,7 @@ export const TRANSCRIPTION_SCHEMA = {
             items: {
               type: "object",
               additionalProperties: false,
-              required: ["label", "partial", "roles", "uncertain"],
+              required: ["label", "partial", "roles", "uncertain", "doubts"],
               properties: {
                 label: str("Margin label printed for this line; usually empty"),
                 partial: {
@@ -122,7 +156,41 @@ export const TRANSCRIPTION_SCHEMA = {
                     },
                   },
                 },
-                uncertain: str("What the proofreader should check on this line; empty if nothing"),
+                uncertain: str("What the proofreader should check about the whole line; empty if nothing"),
+                doubts: {
+                  type: "array",
+                  description: "Slots you could read more than one way; empty when every slot is clear",
+                  items: {
+                    type: "object",
+                    additionalProperties: false,
+                    required: ["role", "beat", "slot", "read", "alternatives", "reason", "image", "box"],
+                    properties: {
+                      role: str("The role the slot is in, as in roles"),
+                      beat: { type: "integer", description: "1-based beat in the line" },
+                      slot: { type: "integer", description: "1-based slot in the beat" },
+                      read: str("The slot exactly as you wrote it in the beat"),
+                      alternatives: {
+                        type: "array",
+                        items: { type: "string" },
+                        description: "Other readings, each written as a slot",
+                      },
+                      reason: str("Why, in a few words"),
+                      image: { type: "integer", description: "1-based photo the beat is in" },
+                      box: {
+                        type: "object",
+                        additionalProperties: false,
+                        required: ["x", "y", "w", "h"],
+                        description: "The beat in that photo, as fractions of its width and height from the top left",
+                        properties: {
+                          x: { type: "number" },
+                          y: { type: "number" },
+                          w: { type: "number" },
+                          h: { type: "number" },
+                        },
+                      },
+                    },
+                  },
+                },
               },
             },
           },
@@ -246,22 +314,96 @@ export function normalizeRole(role: string): string {
   return clean.charAt(0).toUpperCase() + clean.slice(1);
 }
 
+/**
+ * A slot for the proofreader to look at, with where it is in the grid. A "reading" doubt is one
+ * the model could read more than one way. A "filled" one is a unit the page did not write, which
+ * the model placed from spacing and alignment. Its alternatives are empty, and it has no box.
+ */
+export interface Doubt {
+  kind: "reading" | "filled";
+  /** 0-based index of the section in the transcription. */
+  section: number;
+  /** The section's heading, which `locateDoubt` looks for in the editor. */
+  heading: string;
+  /** 1-based line in the section. */
+  line: number;
+  /** Role as written in the DSL, e.g. "Sw". */
+  role: string;
+  /** 1-based beat in the line. */
+  beat: number;
+  /** 1-based slot in the beat. */
+  slot: number;
+  /** The slot's DSL text. */
+  read: string;
+  /** Other readings, each a valid slot. May be empty when the model could not name one. */
+  alternatives: string[];
+  reason: string;
+  /** 1-based photo the beat is in. */
+  image: number;
+  /** The beat's place in that photo, or null when the model gave none that fits in it. */
+  box: Box | null;
+}
+
 export interface GridReport {
   /** Problems that need another round with the model. */
   errors: string[];
   /** Slots the model supplied because the page did not print them. */
   inferredSlots: number;
-  /** Proofreading items: line location plus what to check. */
+  /** Proofreading items about whole lines: location plus what to check. */
   checks: string[];
+  /** Slots to look at, line by line: its reading doubts, then its filled-in units. */
+  doubts: Doubt[];
 }
 
 function sectionName(section: GridSection, index: number): string {
   return section.heading?.trim() ? `"${section.heading.trim()}"` : `section ${index + 1}`;
 }
 
+const FILLED_REASON = "not written on the page; placed from spacing and alignment";
+
+/** Clamps a model's box into the photo; null when nothing of it is left. */
+function clampBox(box: Box | undefined): Box | null {
+  if (!box || ![box.x, box.y, box.w, box.h].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  // Only a box that crosses an edge is recomputed, so one inside the photo comes back as given.
+  const clip = (at: number, size: number): [number, number] => {
+    if (at >= 0 && at + size <= 1) return [at, size];
+    const from = Math.min(Math.max(at, 0), 1);
+    return [from, Math.min(at + size, 1) - from];
+  };
+  const [x, w] = clip(box.x, box.w);
+  const [y, h] = clip(box.y, box.h);
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
+}
+
+const stripMark = (text: string) => text.replace(/^\*/, "").trim();
+
+/**
+ * Checks one of the model's doubts against the line it is in, and returns it with the slot
+ * corrected, or a reason to drop it. A doubt whose `read` names a different slot than its index
+ * moves to the slot in the same beat that matches, when exactly one does: models miscount slots
+ * more often than they misquote them.
+ */
+function checkDoubt(
+  d: GridDoubt,
+  beatsByRole: Map<string, ParsedSlot[][]>,
+): { role: string; beat: number; slot: number; read: string } | string {
+  const role = normalizeRole(d.role);
+  const beats = beatsByRole.get(role);
+  if (!beats) return `a doubt names role "${d.role}", which the line does not have`;
+  const slots = beats[d.beat - 1];
+  if (!slots) return `a doubt names ${role} beat ${d.beat}, which the line does not have`;
+  const read = stripMark(d.read || "");
+  const at = slots[d.slot - 1];
+  if (at && (!read || at.text === read)) return { role, beat: d.beat, slot: d.slot, read: at.text };
+  const matches = slots.map((s, i) => (s.text === read ? i : -1)).filter((i) => i >= 0);
+  if (matches.length === 1) return { role, beat: d.beat, slot: matches[0] + 1, read };
+  return `a doubt names ${role} beat ${d.beat} slot ${d.slot} as "${d.read}", which does not match the beat`;
+}
+
 export function validateTranscription(t: Transcription): GridReport {
   const errors: string[] = [];
   const checks: string[] = [];
+  const doubts: Doubt[] = [];
   let inferredSlots = 0;
 
   const docCycle = parseCycle(t.cycle);
@@ -290,18 +432,39 @@ export function validateTranscription(t: Transcription): GridReport {
         return;
       }
       const seen = new Set<string>();
+      const beatsByRole = new Map<string, ParsedSlot[][]>();
+      const filled: Doubt[] = [];
+      const at = { section: si, heading: section.heading?.trim() || "", line: li + 1 };
       for (const role of line.roles) {
         const name = normalizeRole(role.role);
         if (!name) errors.push(`${lwhere}: role "${role.role}" needs a name made of letters.`);
         if (seen.has(name)) errors.push(`${lwhere}: role ${name} appears twice; put the second row in its own line.`);
         seen.add(name);
+        const parsedBeats: ParsedSlot[][] = [];
+        beatsByRole.set(name, parsedBeats);
         role.beats.forEach((beat, bi) => {
           const parsed = parseBeat(beat);
+          parsedBeats.push(parsed.slots);
           if (parsed.error) {
             errors.push(`${lwhere}, ${name}, beat ${bi + 1} ("${beat}"): ${parsed.error}.`);
             return;
           }
-          inferredSlots += parsed.slots.filter((s) => s.inferred).length;
+          parsed.slots.forEach((s, i) => {
+            if (!s.inferred) return;
+            inferredSlots++;
+            filled.push({
+              kind: "filled",
+              ...at,
+              role: name,
+              beat: bi + 1,
+              slot: i + 1,
+              read: s.text,
+              alternatives: [],
+              reason: FILLED_REASON,
+              image: 1,
+              box: null,
+            });
+          });
           if (parsed.slots.length !== bd) {
             errors.push(
               `${lwhere}, ${name}, beat ${bi + 1} ("${beat}") has ${parsed.slots.length} slot(s); ` +
@@ -310,6 +473,32 @@ export function validateTranscription(t: Transcription): GridReport {
           }
         });
       }
+
+      const reading: Doubt[] = [];
+      for (const d of line.doubts || []) {
+        const ok = checkDoubt(d, beatsByRole);
+        if (typeof ok === "string") {
+          checks.push(`${lwhere}: ${ok}; dropped it. Its reason was: ${d.reason}`);
+          continue;
+        }
+        const alternatives = [...new Set((d.alternatives || []).map(stripMark))].filter(
+          (a) => a && a !== ok.read && !checkAtom(a),
+        );
+        reading.push({
+          kind: "reading",
+          ...at,
+          ...ok,
+          alternatives,
+          reason: (d.reason || "").trim(),
+          image: Number.isInteger(d.image) && d.image > 0 ? d.image : 1,
+          box: clampBox(d.box),
+        });
+      }
+      const roleOrder = [...beatsByRole.keys()];
+      reading.sort(
+        (a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role) || a.beat - b.beat || a.slot - b.slot,
+      );
+      doubts.push(...reading, ...filled);
 
       const counts = line.roles.map((r) => r.beats.length);
       if (new Set(counts).size > 1) {
@@ -329,7 +518,7 @@ export function validateTranscription(t: Transcription): GridReport {
       }
     });
   });
-  return { errors, inferredSlots, checks };
+  return { errors, inferredSlots, checks, doubts };
 }
 
 // ---- Output ---------------------------------------------------------------------------------
@@ -342,31 +531,6 @@ function yamlLine(key: string, value: string): string | null {
     .replace(/^_+|_+$/g, "");
   if (!k || !value?.trim()) return null;
   return `${k}: ${JSON.stringify(value.trim())}`; // a JSON string is a valid YAML scalar
-}
-
-/** "1, 2, 4-6" from [1, 2, 4, 5, 6]. */
-function ranges(nums: number[]): string {
-  const out: string[] = [];
-  for (let i = 0; i < nums.length; i++) {
-    let j = i;
-    while (j + 1 < nums.length && nums[j + 1] === nums[j] + 1) j++;
-    out.push(j > i + 1 ? `${nums[i]}-${nums[j]}` : j === i + 1 ? `${nums[i]}, ${nums[j]}` : `${nums[i]}`);
-    i = j;
-  }
-  return out.join(", ");
-}
-
-/** Says which beats had units filled in, e.g. "beats 1, 2, 4-6 (Sw, Sh)". */
-function describeFilled(filled: Map<number, string[]>): string {
-  const beats = [...filled.keys()].sort((a, b) => a - b);
-  const roleSets = new Set(beats.map((b) => filled.get(b)!.join(", ")));
-  if (roleSets.size === 1) {
-    return `${beats.length === 1 ? "beat" : "beats"} ${ranges(beats)} (${[...roleSets][0]})`;
-  }
-  return beats
-    .map((b) => `${b} (${filled.get(b)!.join(", ")})`)
-    .join(", ")
-    .replace(/^/, "beats ");
 }
 
 function metadataLines(t: Transcription): string[] {
@@ -415,7 +579,9 @@ function comment(text: string): string {
 
 /**
  * Writes the DSL for a transcription. Call validateTranscription first; this does not check
- * counts, it only lays out what it is given.
+ * counts, it only lays out what it is given. Doubts and filled-in units stay out of the DSL:
+ * they belong to the transcription, and the report lists them (#114). A line-wide note from the
+ * model becomes a `// check:` comment.
  */
 export function toNotation(t: Transcription, options: { metadata?: boolean } = {}): string {
   const out: string[] = [];
@@ -453,7 +619,6 @@ export function toNotation(t: Transcription, options: { metadata?: boolean } = {
 
     for (const line of section.lines) {
       out.push("");
-      const filled = new Map<number, string[]>();
       const rows: string[] = [];
       for (const role of line.roles) {
         const name = normalizeRole(role.role);
@@ -464,17 +629,16 @@ export function toNotation(t: Transcription, options: { metadata?: boolean } = {
         const parts: string[] = [];
         role.beats.forEach((beat, bi) => {
           const { slots } = parseBeat(beat);
-          const inferred = slots.filter((s) => s.inferred).length;
-          if (inferred > 0) filled.set(bi + 1, [...(filled.get(bi + 1) || []), name]);
           parts.push(slots.map((s) => s.text).join(" "));
           const bar = barAfter[bi % barAfter.length];
           if (bar) parts.push(bar);
         });
         rows.push(`${name}: ${parts.join(" ")}`);
       }
-      if (line.label?.trim()) out.push(`\\line(${JSON.stringify(line.label.trim())})`);
+      // A new Line for each grid line, labelled or not: without \line the parser runs the rows
+      // of every line in a section into one Line, and doubts count lines (#114).
+      out.push(line.label?.trim() ? `\\line(${JSON.stringify(line.label.trim())})` : "\\line()");
       if (line.uncertain?.trim()) out.push(`// check: ${comment(line.uncertain)}`);
-      if (filled.size > 0) out.push(`// unwritten units filled in at ${describeFilled(filled)}`);
       out.push(...rows);
     }
   }

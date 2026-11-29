@@ -281,6 +281,7 @@ export async function transcribe(client: Anthropic, opts: TranscribeOptions): Pr
           ],
           inferredSlots: 0,
           checks: [],
+          doubts: [],
         };
     attempts.push({ transcription, report, stopReason: message.stop_reason });
 
