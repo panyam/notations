@@ -9,6 +9,9 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 - #86's exercise last ran 2026-11-30 at 4a3ba4c (after PR 136, #119): `pnpm run exercise:86 --phone` passes at 390x844 with a mocked API, with its own page and with the notebook PDF. Step 2 against the real API last ran at 3a12986. No PR merged since.
 - #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
 - This run: PRs 132, 135, 136 and 138 merged on master; dropped the #119 note (PR 136 merged); no threads to prune.
+- #86's exercise last ran 2026-11-30 at 56756a5 (after PR 132). 3 PRs merged since: #135, #138 and #136 (#119, the transcriber on a phone), so re-run it before picking the next ticket.
+- #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
+- This run: PR 136 (#119) merged; deleted the merged remote branches.
 
 ## Across threads
 
