@@ -184,6 +184,10 @@ Editor and Output, and goes back to its place in the page on the desktop layout.
 and `hidePanel(id)` open and close any panel. When the page itself changes layout at a viewport
 width, pass the same width as `phoneQuery`, so the page and the dock switch together.
 
+A drawer shows and hides its panel by setting the host element's `style.display`, which wipes a
+`display: flex` set there. Put a panel's own layout on an element inside its host (#118). A closed
+tab takes its element out of the document, so `getElementById` can't find anything inside it.
+
 ```typescript
 import { DockViewPlayground, DockViewPlaygroundConfig } from "notations-web";
 

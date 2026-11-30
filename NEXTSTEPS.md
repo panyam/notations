@@ -5,11 +5,10 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 
 ## At a glance
 
-- master — mission #86 at 3/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
-- #119 (phone transcriber) is in PR #136 from another session; the issue lacks the `in-progress` label, so `queue.sh` still lists it as ready.
-- #86's exercise last ran 2026-11-30 at 56756a5 (after PR 132, #118): steps 1 and 4 work at 1280x800 and 390x844. Step 2 not re-run. 1 PR merged since (#135, editor selection sync).
+- master — mission #86 at 4/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
+- #86's exercise last ran 2026-11-30 at 4a3ba4c (after PR 136, #119): `pnpm run exercise:86 --phone` passes at 390x844 with a mocked API, with its own page and with the notebook PDF. Step 2 against the real API last ran at 3a12986. No PR merged since.
 - #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
-- This run: PRs 128, 130, 132 and 135 merged on master; no threads to prune.
+- This run: PRs 132, 135, 136 and 138 merged on master; dropped the #119 note (PR 136 merged); no threads to prune.
 
 ## Across threads
 
@@ -18,7 +17,7 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 
 ## master
 
-- **Last touched**: 2026-11-30 (Srirams-MBP:~/projects/notations/master)
+- **Last touched**: 2026-11-30 (Srirams-MBP:~/projects/notations/docs)
 - **Ticket**: #86 (mission): the Valachi Vachi notebook, nine ragas over two pages, transcribed from photos with little hand fixing.
 - **Where it stopped**: all nine sections transcribe in one round each (CLI, about $0.96). Doubts flag about 9% of swara slots. Output is library-ready. Nothing has been proofread, so hand fixes aren't counted and #124's scoring waits.
 - **Next action**: the user proofreads the varnam on the page (the doubts strip) and counts fixes; then exercise step 5 adds it to notation_demos with `pnpm run library --bump`.
