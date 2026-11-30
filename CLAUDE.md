@@ -17,6 +17,7 @@ cd docs && make run          # docs site on http://localhost:8085/notations/
 cd docs && make site         # production site and search index into docs/dist/docs, no deploy
 pnpm run transcribe:photos   # photo transcriber CLI; needs ANTHROPIC_API_KEY
 pnpm run exercise:48         # mission #48's exercise in headless Chromium; --base for a local site
+pnpm run exercise:86 --phone # the transcriber at 390x844, touch and a mocked API; no key needed
 pnpm run library             # song pages from notation_demos at docs/library.json's pin; --bump
 ```
 
@@ -87,6 +88,8 @@ with `--no-verify`, because the hook builds code that branch does not have.
 - Playwright's Firefox won't start on macOS 27 ("Could not find profile folder"). Run Firefox
   checks in the `mcr.microsoft.com/playwright:<version>-noble` image. Playwright's macOS WebKit
   doesn't scroll a focused box on arrow keys; real Safari does, so don't file that (#66).
+- A Playwright click sends a mouse pointer even with `isMobile`. For a touch drag, send CDP
+  `Input.dispatchTouchEvent`, as `docs/scripts/exercise-86.mjs` does.
 - Restart `make run` after `pnpm run build:docs`. The running server keeps the old
   `gen.*.html` templates, and the page then 404s on the old bundle.
 - Run Prettier on files by path. Running it over all of `docs/components` reformats unrelated
