@@ -6,5 +6,6 @@
  */
 export * from "./parser";
 export * from "./loader";
+export * from "./errors";
 export { carnaticGamakas, Gamaka, GamakaType, JaaruGamaka } from "./carnatic/gamakas";
 export type { ParseError } from "galore";

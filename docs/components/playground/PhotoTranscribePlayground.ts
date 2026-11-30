@@ -182,7 +182,6 @@ export class PhotoTranscribePlayground {
       markdownParser: createMarkdownParser(),
       editorClass: "playground-editor",
       onSourceChange: (source) => this.saveNotation(source),
-      onParseError: (errors) => errors.forEach((e) => this.playground?.log(`Parse error: ${e.message || e}`, "error")),
     });
     this.playground.source = PLACEHOLDER_SOURCE;
     this.setupControls();

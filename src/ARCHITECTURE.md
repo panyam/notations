@@ -132,6 +132,9 @@ A rule handler must not throw, since anything but a `G.ParseError` escapes galor
 `createCommand` returns null and records an error for an unknown command or rejected params.
 Token handlers push a `TokenizerError` and return null to drop a token. They can also move
 `tape.index`, as the `>` embed handler does to resume after a stray `>`.
+`errors.ts` turns any of these into a line and column (`errorLocation`) and a short message
+(`errorMessage`). A command error keeps only the command's name, so `errorLocation` searches the
+source for it. A new error type with a position needs a case there (panyam/notation#152).
 
 Tokenizer gotcha: galore gives `%skip` rules priority 40 and `%token` rules 10, and priority
 wins before match length. A token can't claim leading whitespace, so a `^`-anchored token never
