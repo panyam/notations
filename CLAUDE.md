@@ -17,6 +17,7 @@ cd docs && make run          # docs site on http://localhost:8085/notations/
 cd docs && make site         # production site and search index into docs/dist/docs, no deploy
 pnpm run transcribe:photos   # photo transcriber CLI; needs ANTHROPIC_API_KEY
 pnpm run exercise:48         # mission #48's exercise in headless Chromium; --base for a local site
+pnpm run exercise:86         # mission #86's exercise; --pdf <notebook> (real API), --all, --mock, --phone
 pnpm run exercise:86 --phone # the transcriber at 390x844, touch and a mocked API; no key needed
 pnpm run library             # song pages from notation_demos at docs/library.json's pin; --bump
 ```

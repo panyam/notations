@@ -22,6 +22,8 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
 | `songHeader.ts` | The song's front matter and title in the library's form; talam names; `readHeader` for the page's fields |
 | `doubts.ts` | Finds a doubt's slot in the editor's text (`locateDoubt`), and writes doubts for reports |
 | `pdfPages.ts` | Renders each page of an uploaded PDF to a PNG with pdf.js, loaded on demand. Each page then works like a photo |
+| `layout.ts` | "Find sections": one Sonnet 5.5 call names each section of a page and gives its rough box |
+| `rows.ts` | Rows of writing from ink density (ruled lines, margin and divider dropped); snaps a box to whole rows, fits the model's section boxes, finds edges that cut writing |
 | `entries.ts` | The transcription list: each entry's name, ragam, regions and last result, and the rules for when a result goes into the editor |
 | `photoStore.ts` | IndexedDB store for the page: uploaded files (a PDF as the PDF), pages with rotation, transcription entries, and the editor text |
 | `imageUtils.ts` | Browser image prep: rotate, crop (from full resolution), downscale to 2400 px, optional enhancement (flat-field + contrast) |
@@ -39,6 +41,9 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
    ragam, talam and swaras per beat, since a ragamalika or a later section can change all three;
    a new entry copies the talam and speed of the one above. Letter case and free-text hints are
    notebook-wide. A name other than "Section N" goes to the model as "only this part".
+   In the region picker, a drawn box grows to keep every row it touches whole, and the help line
+   warns when writing still crosses an edge (#116). "Find sections" marks each section of the
+   page with its name; click one to use it, or "Add every section" to make one entry per section.
 2. The model gets the image(s), known facts (ragam, talam, swaras per beat, letter case),
    free-text hints, optionally "only this part", and optionally the notation already in the
    editor as context.
@@ -88,14 +93,20 @@ went in the right beat, in about 50 s and $0.10 to $0.13 per run. The unit tests
   are phrasing, not beats; underline = faster run (a `[ ]` group); writer's marks above swaras
   take no time.
 - **Region-first.** Whole pages are a lot of counting and give each swara few pixels.
+- **Sections come from a model, rows from pixels (#116).** On a ruled notebook page, pixels find
+  rows well, but a heading looks like a row of notation: SHANKARABHARANAM spans its whole column,
+  and the gap before a heading is no wider than the gaps inside a section. Sonnet 5.5 names the
+  sections and gives rough boxes for about $0.01 a page, and `fitSections` moves each box onto
+  whole rows, since its coordinates are a few pixels off. A box edge keeps a row when 30% of the
+  row is inside, and leaves it out otherwise.
 - **No swara-level segmentation (for now).** Considered a TensorFlow.js detector like the weemaps
   scanner. Rejected for now: image tokens are under ~10% of cost (a section crop is about 1k
   tokens, about $0.004 on Opus 5.5; the reasoning and output cost about $0.05 to $0.30 per section),
   so pre-extracting boxes saves little, and a box list as text can cost more tokens than the image.
   Handwriting (touching letters, few-pixel octave dots, case that carries meaning, many scripts)
   needs labelled data we do not have, and beat assignment still needs the model.
-  **Row-level** layout detection (classical: ink projection profiles, column divider) is worth
-  doing; see next steps. Proofread sections (crop + verified DSL) are the future training set if a
+  **Row-level** layout detection (ink projection profiles, column divider) is in `rows.ts`.
+  Proofread sections (crop + verified DSL) are the future training set if a
   swara-level model is ever wanted.
 
 ## Running it
@@ -115,9 +126,18 @@ pnpm run transcribe:photos notebook.pdf --page 1 --crop 0,0.048,0.96,0.183 \
   --title "Valachi Vachi" --composer "Patnam Subramanya Iyer" --append song.sng --out out/
 ```
 
-On a phone, `pnpm run exercise:86 --phone --base http://localhost:8085/notations/` checks the page
-at 390x844. It adds a page, drags a region with touch events, and transcribes against a mocked
-api.anthropic.com, so it needs no key and costs nothing (#119).
+`pnpm run exercise:86` runs mission #86's exercise in headless Chromium (#117). Add
+`--base http://localhost:8085/notations/` to run it against `make run`.
+
+- `--pdf <notebook>` adds the notebook, checks that a box drawn through rows snaps to whole rows,
+  finds the page's sections, and transcribes the first. It then opens the result in the
+  side-by-side playground. It needs `ANTHROPIC_API_KEY` and costs about $0.20.
+- `--all` also adds every section of every page and transcribes each one, for about $1.
+- `--mock` runs the same steps against a mocked api.anthropic.com, for free.
+- `--phone` checks the page at 390x844 with touch events and a mocked API (#119).
+
+Each transcribed section prints its time, estimated cost, doubts, filled-in units and lines to
+check.
 
 `--crop x,y,w,h` takes fractions of the page from the top left and cuts the region at 300 dpi,
 the way the page's region picker does. Crop to a section rather than sending a whole page. A
@@ -134,11 +154,9 @@ added to it.
    `--talam "|4|2|2|" --npb 4 --case swarasthana`, cropping both columns of a raga's rows.
    Add each failure as a test where a grid rule can express it. Ragas in order: Kedaram (done),
    Shankarabharanam, Kalyani, Begada, Kambhoji, Yadukula Kambhoji, Bilahari, Mohanam, Shri.
-2. **Row and section suggestions in the region picker:** detect text rows by horizontal ink
-   density, the column divider, and Sw/Sh row pairs; offer boxes to accept with one click.
-3. **Side-by-side proofreading:** the crop next to the rendered beats, with filled-in slots
+2. **Side-by-side proofreading:** the crop next to the rendered beats, with filled-in slots
    highlighted (the grid already knows which slots were inferred).
-4. **Cost controls:** the page and CLI show the estimated cost per run. Next, try Sonnet 5.5 and
+3. **Cost controls:** the page and CLI show the estimated cost per run. Next, try Sonnet 5.5 and
    lower effort on clean sections, and the Batch API (50% off) for CLI bulk runs.
 
 ## Gotchas

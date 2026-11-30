@@ -79,6 +79,63 @@ export function addEntry(entries: Entry[], newId: () => string): Entry[] {
   return [...entries, entry];
 }
 
+/** Whether `name` is still the "Section N" a new entry starts with. */
+export function hasDefaultName(entry: Entry): boolean {
+  return DEFAULT_NAME.test(entry.name.trim());
+}
+
+/**
+ * The list with one entry per suggested section of a page, for the region picker's "Add every
+ * section" (#116). The entry the picker was opened for takes the first section when it has no
+ * region yet, and its name when that is still "Section N". The other sections become new entries
+ * right after it, in page order, with its talam and swaras per beat. A section whose box an entry
+ * already uses is skipped.
+ */
+export function addSectionEntries(
+  entries: Entry[],
+  targetId: string,
+  pageId: string,
+  sections: { name: string; crop: CropRect }[],
+  newId: () => string,
+): Entry[] {
+  const index = entries.findIndex((e) => e.id === targetId);
+  if (index < 0) return entries;
+  const used = (crop: CropRect) =>
+    entries.some((e) =>
+      e.regions.some(
+        (r) =>
+          r.pageId === pageId &&
+          r.crop &&
+          ["x", "y", "w", "h"].every((k) => r.crop![k as keyof CropRect] === crop[k as keyof CropRect]),
+      ),
+    );
+  const todo = sections.filter((s) => !used(s.crop));
+  if (todo.length === 0) return entries;
+  const next = entries.slice();
+  let target = next[index];
+  if (target.regions.length === 0) {
+    const first = todo.shift()!;
+    target = {
+      ...target,
+      name: hasDefaultName(target) ? first.name : target.name,
+      regions: [{ pageId, crop: first.crop }],
+    };
+    next[index] = target;
+  }
+  const added: Entry[] = todo.map((s) => ({
+    id: newId(),
+    name: s.name,
+    ragams: "",
+    cycle: target.cycle,
+    notesPerBeat: target.notesPerBeat,
+    regions: [{ pageId, crop: s.crop }],
+    status: "draft",
+    inserted: false,
+  }));
+  next.splice(index + 1, 0, ...added);
+  return next;
+}
+
 /** The list with the entry at `index` swapped with its neighbour, or unchanged at either end. */
 export function moveEntry(entries: Entry[], index: number, delta: number): Entry[] {
   const to = index + delta;
