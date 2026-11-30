@@ -9,7 +9,11 @@
  *   pnpm run exercise:48                                     # the live site
  *   pnpm run exercise:48 --base http://localhost:8085/notations/   # make run or make site
  *   pnpm run exercise:48 --song path/to/song.sng
+ *   pnpm run exercise:48 --phone                             # only the playground on a phone (#118)
  *
+ * --phone runs one check instead of the six steps: the side-by-side playground at 390x844 shows
+ * the output tab with no line wider than the screen, and a parse error opens the console drawer.
+ * It exits 1 when that fails. Mission #86's exercise (#117) can reuse it.
  * The exit code is the number of the first failing step, or 0 when none fails.
  * Needs Chromium for Playwright once: pnpm exec playwright install chromium
  */
@@ -27,6 +31,7 @@ const { values: args } = parseArgs({
     base: { type: "string", default: LIVE },
     song: { type: "string" },
     headed: { type: "boolean", default: false },
+    phone: { type: "boolean", default: false },
   },
 });
 const base = args.base.endsWith("/") ? args.base : args.base + "/";
@@ -171,6 +176,60 @@ async function openOnPhone(browser, url) {
   };
 }
 
+/**
+ * Opens the side-by-side playground at a phone's width (#118). The output tab should be in front
+ * and every line should fit the screen. Rendering a bad command from the Render button should
+ * open the console drawer with the error in it.
+ */
+async function playgroundOnPhone(browser, song) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const phone = await ctx.newPage();
+  await phone.goto(base + "demos/playgrounds/side-by-side/", { waitUntil: "networkidle" });
+  await phone.evaluate(() => localStorage.clear());
+  await phone.reload({ waitUntil: "networkidle" });
+  const tab = (name) => phone.locator(".dv-tab", { hasText: name }).first();
+  const paste = async (source) => {
+    await tab("Editor").click();
+    await phone.locator("textarea.side-by-side-editor").fill(source);
+    await phone.getByRole("button", { name: /^render$/i }).click();
+    await phone.waitForTimeout(1000);
+  };
+  const problems = [];
+
+  await paste(song);
+  await tab("Notation Output").click();
+  await phone.waitForTimeout(1000);
+  const fit = await phone.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const lines = [...document.querySelectorAll(".side-by-side-output svg.lineRootSVG")];
+    return {
+      lines: lines.length,
+      wider: lines.filter((s) => s.getBoundingClientRect().right > width + 1).length,
+      sideways: document.documentElement.scrollWidth > width + 1,
+    };
+  });
+  await phone.screenshot({ path: join(OUT, "phone-output.png") });
+  if (!fit.lines) problems.push("the output tab renders nothing");
+  if (fit.wider) problems.push(`${fit.wider} of ${fit.lines} lines run past the screen`);
+  if (fit.sideways) problems.push("the page scrolls sideways");
+
+  await paste(song + "\n\\nosuch(1)\n");
+  const drawer = phone.locator(".dock-drawer-bottom");
+  const opened = await drawer.isVisible();
+  const errorShown = opened && (await drawer.locator(".dvp-console-error").count()) > 0;
+  await phone.screenshot({ path: join(OUT, "phone-console.png") });
+  await ctx.close();
+  if (!opened) problems.push("a parse error leaves the console drawer closed");
+  else if (!errorShown) problems.push("the console drawer opens without the error in it");
+
+  return problems.length
+    ? { status: "FAIL", what: `${problems.join("; ")} (#118)` }
+    : {
+        status: "PASS",
+        what: `the output tab shows all ${fit.lines} lines inside 390 px, and a parse error opens the console drawer`,
+      };
+}
+
 /** Clicks SVG and PNG, and checks that each downloaded file holds the notation. */
 async function checkExports(page) {
   const problems = [];
@@ -212,6 +271,13 @@ async function main() {
   console.log(`Exercise #48 on ${base}`);
 
   const browser = await launch();
+  if (args.phone) {
+    const result = await playgroundOnPhone(browser, song);
+    report("phone", result.status, result.what);
+    await browser.close();
+    console.log(`Screenshots: ${OUT}/`);
+    process.exit(result.status === "FAIL" ? 1 : 0);
+  }
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => {
     window.__printCalls = 0;
