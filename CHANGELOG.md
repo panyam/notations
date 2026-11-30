@@ -46,10 +46,20 @@ Releases before 1.1.0 were tagged without notes and are not back-filled here.
   `fitLinesToWidth` for the width inside the view's root, and again when that width changes. It
   returns a function that stops watching. The `/view/` page uses it, and the notation app's viewer
   can too (panyam/notation#360).
+- `DockViewPlayground` has a phone layout for containers narrower than `phoneBreakpoint` (640 px
+  by default). Editor and output become tabs with the output in front. The console moves into a
+  bottom drawer, which a parse error opens unless the reader is typing in the editor. A Console
+  button opens it too. A resize across the breakpoint switches layouts, and the phone layout saves
+  under `${storageKey}-phone-v${layoutVersion}`. `playground.layout` says which layout is showing,
+  and `onLayoutChange(layout, dock)` reports a switch (#118).
 
 ### Changed
 
 - Requires galore `^1.1.0`, for the source spans on parse tree nodes.
+- `DockViewPlayground` turns on `SideBySideEditor`'s `reflow` at every width, so the output breaks
+  rows to fit its panel. `editorConfig: { reflow: false }` turns it off (#118).
+- `DockViewPlayground.dock` is a getter. A switch between the desktop and phone layouts disposes
+  the dock and builds a new one, so read `dock` again after `onLayoutChange` (#118).
 
 ### Fixed
 
