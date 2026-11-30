@@ -538,6 +538,13 @@ export class Group extends Atom {
   readonly atoms = new TSU.Lists.ValueList<Atom>();
 
   /**
+   * The groups layout split off this one, when it ran past a beat. Layout moves this group's
+   * trailing atoms into them, so `walkAtoms` follows them to reach those atoms. Only a parsed
+   * group holds them: a piece split again is recorded here too, on the group it came from.
+   */
+  readonly splitPieces: Group[] = [];
+
+  /**
    * Observers that receive notifications when atoms change.
    */
   private _observers: GroupObserver<Atom, Group>[] = [];
@@ -675,6 +682,8 @@ export class Group extends Atom {
       return null;
     }
     const targetGroup = new Group();
+    targetGroup.deriveFrom(this);
+    sourceGroup(this).splitPieces.push(targetGroup);
     if (this.durationIsSpeedMultiplier) {
       targetGroup.durationIsSpeedMultiplier = true;
       targetGroup._duration = this._duration;
@@ -1210,4 +1219,9 @@ export class Role extends Entity {
   get duration(): Fraction {
     return this.atoms.reduce((a, b) => a.plus(b.duration), ZERO);
   }
+}
+
+/** The group the parser made that `group` was split from, or `group` itself if it is one. */
+function sourceGroup(group: Group): Group {
+  return (group.origin as Group | null) ?? group;
 }

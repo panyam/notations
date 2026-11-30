@@ -30,6 +30,11 @@ source (`Atom.sourceRange`, #102), and a timeline that gives each note's offset 
 beats as exact fractions (`buildTimeline`, #101).
 Times are in beats. Tempo in front matter is passed through as data and never used.
 
+Layout splits atoms that run past a beat, in the model itself. A split piece points at the atom
+the parser made through `origin`, and the renderer stamps that atom's uuid as `sourceatomid`. A
+split group also moves its trailing atoms into the piece, so the parsed group lists its pieces in
+`splitPieces`, and `walkAtoms` follows them (panyam/notation#294).
+
 Anything on a clock lives in the apps that use notations. Thambura turns beats into seconds,
 schedules the audio and plays the voices. The notation app drives a cursor that follows playback,
 by calling `NotationView.mark()` on each transport event. notations never imports them.

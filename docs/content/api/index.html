@@ -112,7 +112,7 @@ const [notation, , errors] = load(source);
 
 <h2>From the notation back to the source</h2>
 
-<p>Every parsed atom knows its place in the source: <code>atom.sourceRange</code> is <code>[start, end)</code>, counted from the start of the whole source, front matter included. <code>atomAt(notation, offset)</code> finds the atom under a caret, so an editor can show which note the caret is on.</p>
+<p>Every parsed atom knows its place in the source: <code>atom.sourceRange</code> is <code>[start, end)</code>, counted from the start of the whole source, front matter included. <code>atomAt(notation, offset)</code> finds the atom under a caret, so an editor can show which note the caret is on. <code>atomsIn(notation, start, end)</code> finds the notes a selection covers.</p>
 
 <p>On a rendered view, <code>view.elementsFor(atom)</code> gives what is drawn for an atom, and <code>view.atomFor(element)</code> gives the atom under a click. <code>view.mark(atom, "playing")</code> adds the class <code>mark-playing</code>, and <code>view.unmark("playing")</code> clears it. A player or an editor calls these from its own events. notations runs no clock.</p>
 
@@ -123,7 +123,7 @@ view.unmark("cursor");
 if (atom) view.mark(atom, "cursor");
 </code></pre>
 
-<p>The playgrounds do this already. <code>SideBySideEditor</code> and <code>DockViewPlayground</code> mark the note under the editor's caret, and a click on a rendered note selects its text. Pass <code>cursorSync: false</code> to turn that off.</p>
+<p>The playgrounds do this already. <code>SideBySideEditor</code> and <code>DockViewPlayground</code> mark the note under the editor's caret, or every note in its selection. A click on a rendered note selects its text, and a shift-click extends the selection to it. <code>editor.selectSource(start, end)</code> selects a span from code, scrolls to it and marks its notes, as the console does for an error. Pass <code>cursorSync: false</code> to turn that off.</p>
 
 <h2>A timeline in beats</h2>
 
