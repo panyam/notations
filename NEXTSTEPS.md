@@ -5,11 +5,10 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 
 ## At a glance
 
-- master — mission #86 at 3/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
-- #119 (phone transcriber) is in PR #136 from another session; the issue lacks the `in-progress` label, so `queue.sh` still lists it as ready.
-- #86's exercise last ran 2026-11-30 at 56756a5 (after PR 132, #118): steps 1 and 4 work at 1280x800 and 390x844. Step 2 not re-run. 1 PR merged since (#135, editor selection sync).
+- master — mission #86 at 4/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
+- #86's exercise last ran 2026-11-30 at 56756a5 (after PR 132). 3 PRs merged since: #135, #138 and #136 (#119, the transcriber on a phone), so re-run it before picking the next ticket.
 - #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
-- This run: PRs 128, 130, 132 and 135 merged on master; no threads to prune.
+- This run: PR 136 (#119) merged; deleted the merged remote branches.
 
 ## Across threads
 
