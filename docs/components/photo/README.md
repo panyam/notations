@@ -115,6 +115,10 @@ pnpm run transcribe:photos notebook.pdf --page 1 --crop 0,0.048,0.96,0.183 \
   --title "Valachi Vachi" --composer "Patnam Subramanya Iyer" --append song.sng --out out/
 ```
 
+On a phone, `pnpm run exercise:86 --phone --base http://localhost:8085/notations/` checks the page
+at 390x844. It adds a page, drags a region with touch events, and transcribes against a mocked
+api.anthropic.com, so it needs no key and costs nothing (#119).
+
 `--crop x,y,w,h` takes fractions of the page from the top left and cuts the region at 300 dpi,
 the way the page's region picker does. Crop to a section rather than sending a whole page. A
 whole page gets downscaled, and marks a few pixels wide, like octave dots, disappear.
@@ -152,6 +156,9 @@ added to it.
 - New dependencies go through the supply-chain checks in `pnpm-workspace.yaml`. The root
   `CLAUDE.md` says how to handle a failure.
 - A `-` in the DSL takes no time (phrase separator); `_` is one unit of silence.
+- On a phone (`PHONE_QUERY`, 800 px, the same as the page's CSS), the steps sit in a left drawer
+  and the doubts in a tab. While that tab is closed its section is out of the document, so look up
+  elements inside `#pt-doubts` through `doubtsEl` or as fields, never with `$()` later (#119).
 
 ## Known misses
 

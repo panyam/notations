@@ -178,6 +178,12 @@ error opens, and a Console button in the corner opens it too. Each layout saves 
 A resize across the breakpoint builds a new dock, so code that hangs a Panels menu off `dock`
 rebuilds it in `onLayoutChange`.
 
+A page with its own controls beside the playground can hand them to the phone layout with
+`phonePanels`. Each element moves into a drawer (with a button beside Console) or a tab beside
+Editor and Output, and goes back to its place in the page on the desktop layout. `showPanel(id)`
+and `hidePanel(id)` open and close any panel. When the page itself changes layout at a viewport
+width, pass the same width as `phoneQuery`, so the page and the dock switch together.
+
 ```typescript
 import { DockViewPlayground, DockViewPlaygroundConfig } from "notations-web";
 
@@ -189,6 +195,8 @@ const config: DockViewPlaygroundConfig = {
   layoutVersion: 1,  // Increment to force layout reset
   phoneBreakpoint: 640,  // 0 keeps the desktop layout at every width
   onLayoutChange: (layout, dock) => dock.panelsMenu(toolbar),
+  phoneQuery: "(max-width: 800px)",  // instead of phoneBreakpoint, to match the page's CSS
+  phonePanels: [{ id: "steps", title: "Steps", element: sidebar, placement: { kind: "drawer", edge: "left" } }],
   syncScroll: true,
   markdownParser: (content) => marked.parse(content),
   onSourceChange: (source) => console.log("Changed"),

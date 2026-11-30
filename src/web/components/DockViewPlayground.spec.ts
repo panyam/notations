@@ -420,6 +420,126 @@ describe("DockViewPlayground", () => {
     });
   });
 
+  describe("phone panels and phoneQuery (#119)", () => {
+    let query: { matches: boolean; listeners: Set<() => void> };
+    let page: HTMLElement;
+    let steps: HTMLElement;
+    let doubts: HTMLElement;
+
+    beforeEach(() => {
+      query = { matches: false, listeners: new Set() };
+      (window as any).matchMedia = () => ({
+        get matches() {
+          return query.matches;
+        },
+        addEventListener: (_: string, f: () => void) => query.listeners.add(f),
+        removeEventListener: (_: string, f: () => void) => query.listeners.delete(f),
+      });
+      page = document.createElement("div");
+      page.innerHTML = '<p id="before"></p><aside id="steps">steps</aside><section id="doubts">doubts</section>';
+      document.body.appendChild(page);
+      steps = page.querySelector("#steps")!;
+      doubts = page.querySelector("#doubts")!;
+    });
+
+    afterEach(() => {
+      delete (window as any).matchMedia;
+      page.remove();
+    });
+
+    const setQuery = (matches: boolean) => {
+      query.matches = matches;
+      query.listeners.forEach((f) => f());
+    };
+    const withPanels = (config: DockViewPlaygroundConfig = {}) =>
+      make({
+        phoneQuery: "(max-width: 800px)",
+        phonePanels: [
+          { id: "steps", title: "Steps", element: steps, placement: { kind: "drawer", edge: "left" } },
+          { id: "doubts", title: "Doubts", element: doubts, placement: { kind: "tab", defaultOpen: false } },
+        ],
+        ...config,
+      });
+    const stepsButton = () =>
+      container.querySelector<HTMLButtonElement>('.dvp-phone-panel-toggle[data-panel="steps"]')!;
+
+    test("phoneQuery picks the phone layout, whatever the container's width", () => {
+      query.matches = true;
+      expect(withPanels().layout).toBe("phone");
+    });
+
+    test("phoneQuery keeps the desktop layout in a narrow container", () => {
+      setWidth(390);
+      const p = withPanels();
+      expect(p.layout).toBe("desktop");
+      resizeTo(300);
+      expect(p.layout).toBe("desktop");
+    });
+
+    test("switches layouts when phoneQuery starts and stops matching", () => {
+      const p = withPanels();
+      setQuery(true);
+      expect(p.layout).toBe("phone");
+      setQuery(false);
+      expect(p.layout).toBe("desktop");
+    });
+
+    test("moves a drawer panel into its drawer, closed, with a button that opens it", () => {
+      query.matches = true;
+      const p = withPanels();
+      expect(container.contains(steps)).toBe(true);
+      expect(p.dock.where("steps")).toEqual({ kind: "drawer", edge: "left" });
+      expect(p.isPanelVisible("steps")).toBe(false);
+      stepsButton().click();
+      expect(p.isPanelVisible("steps")).toBe(true);
+      stepsButton().click();
+      expect(p.isPanelVisible("steps")).toBe(false);
+    });
+
+    test("puts the elements back where the page had them in the desktop layout", () => {
+      query.matches = true;
+      const p = withPanels();
+      p.showPanel("doubts");
+      setQuery(false);
+      expect([...page.childNodes].map((n) => (n as Element).id)).toEqual(["before", "steps", "doubts"]);
+      expect(p.isPanelVisible("steps")).toBe(false);
+    });
+
+    test("puts the elements back when destroyed in the phone layout", () => {
+      query.matches = true;
+      const p = withPanels();
+      p.destroy();
+      made.splice(made.indexOf(p), 1);
+      expect([...page.childNodes].map((n) => (n as Element).id)).toEqual(["before", "steps", "doubts"]);
+    });
+
+    test("a tab with defaultOpen false opens beside the output on showPanel, and closes on hidePanel", () => {
+      query.matches = true;
+      const p = withPanels();
+      expect(p.dock.where("doubts")).toBeNull();
+      expect(p.showPanel("doubts")).toBe(true);
+      expect(p.dock.api.getPanel("doubts")?.group?.id).toBe(p.dock.api.getPanel("output")?.group?.id);
+      expect(container.contains(doubts)).toBe(true);
+      expect(p.hidePanel("doubts")).toBe(true);
+      expect(p.dock.where("doubts")).toBeNull();
+    });
+
+    test("showPanel leaves a phone panel in the page in the desktop layout", () => {
+      const p = withPanels();
+      expect(p.showPanel("steps")).toBe(false);
+      expect(steps.parentElement).toBe(page);
+    });
+
+    test("lays drawers over drawerHost", () => {
+      query.matches = true;
+      const host = document.createElement("div");
+      container.replaceWith(host);
+      host.appendChild(container);
+      withPanels({ drawerHost: host });
+      expect(host.querySelector(".dock-drawer-left")?.parentElement).toBe(host);
+    });
+  });
+
   describe("reflow", () => {
     test("is on by default, so the output fits its panel at every width", () => {
       expect(make().editor!.config.reflow).toBe(true);

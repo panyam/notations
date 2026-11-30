@@ -58,6 +58,9 @@ const PLACEHOLDER_SOURCE = `// Your transcription will appear here.
 // You can edit the result; the preview updates as you type.
 `;
 
+/** The width the page stacks at, and the playground takes its phone layout (#119). */
+const PHONE_QUERY = "(max-width: 800px)";
+
 const KNOWN_CYCLES = new Set(TALAMS.map(([cycle]) => cycle));
 const SWARAS_PER_BEAT = [1, 2, 3, 4, 6, 8];
 
@@ -174,6 +177,18 @@ export class PhotoTranscribePlayground {
 
   constructor() {
     this.playground = new DockViewPlayground($("dockview-container"), {
+      // The page stacks into one column at this width too, so the page and the dock switch together.
+      phoneQuery: PHONE_QUERY,
+      phonePanels: [
+        {
+          id: "steps",
+          title: "Steps",
+          element: document.querySelector<HTMLElement>(".pt-side")!,
+          placement: { kind: "drawer", edge: "left" },
+        },
+        { id: "doubts", title: "Doubts", element: this.doubtsEl, placement: { kind: "tab", defaultOpen: false } },
+      ],
+      drawerHost: document.querySelector<HTMLElement>(".pt-main")!,
       showConsole: true,
       persistLayout: true,
       storageKey: LAYOUT_STORAGE_KEY,
@@ -267,6 +282,26 @@ export class PhotoTranscribePlayground {
     $("pt-print").addEventListener("click", () => this.playground.print());
     $("pt-export-svg").addEventListener("click", () => this.playground.downloadSVG());
     $("pt-export-png").addEventListener("click", () => this.playground.downloadPNG());
+    this.setupMoreMenu();
+  }
+
+  private get onPhone(): boolean {
+    return this.playground.layout === "phone";
+  }
+
+  /**
+   * The toolbar's less-used buttons sit in a More menu on a phone. On a wider screen the menu
+   * stays open and its summary is hidden, so they read as ordinary toolbar buttons.
+   */
+  private setupMoreMenu(): void {
+    const more = $("pt-more") as HTMLDetailsElement;
+    const query = typeof window.matchMedia === "function" ? window.matchMedia(PHONE_QUERY) : null;
+    const follow = () => (more.open = !query?.matches);
+    follow();
+    query?.addEventListener("change", follow);
+    more.querySelector(".pt-more-items")!.addEventListener("click", (e) => {
+      if (query?.matches && (e.target as HTMLElement).closest("button")) more.open = false;
+    });
   }
 
   // ---- Pages ----------------------------------------------------------------------------
@@ -772,6 +807,10 @@ export class PhotoTranscribePlayground {
     this.playground.render();
     this.entries = this.entries.map((e) => (e.id === id ? { ...e, inserted: true } : e));
     this.setStatus(`Added "${entry.name}" to the editor.`, "ok");
+    if (this.onPhone) {
+      this.playground.hidePanel("steps");
+      this.playground.showPanel("output");
+    }
   }
 
   // ---- Doubts ---------------------------------------------------------------------------
@@ -784,7 +823,8 @@ export class PhotoTranscribePlayground {
     });
     this.doubtsResolvedBox.addEventListener("change", () => this.renderDoubts());
     this.doubtWholeBox.addEventListener("change", () => this.showDoubtPhoto());
-    const hide = $("pt-doubts-hide") as HTMLButtonElement;
+    // On a phone the doubts are a closed tab by now, out of the document, so look inside them.
+    const hide = this.doubtsEl.querySelector("#pt-doubts-hide") as HTMLButtonElement;
     hide.addEventListener("click", () => {
       this.doubtsBody.hidden = !this.doubtsBody.hidden;
       hide.textContent = this.doubtsBody.hidden ? "Show" : "Hide";
@@ -793,13 +833,25 @@ export class PhotoTranscribePlayground {
     this.doubtsList.addEventListener("click", (e) => this.onDoubtClick(e));
   }
 
+  /** On a phone, opens the Doubts tab behind the output, which stays in front. */
+  private openDoubtsTab(): void {
+    if (!this.onPhone || this.playground.isPanelVisible("doubts")) return;
+    this.playground.showPanel("doubts");
+    this.playground.showPanel("output");
+  }
+
   /** Opens the strip on entry `id` and brings it into view. */
   private showDoubts(id: string): void {
     this.doubtsEntryId = id;
     this.selectedDoubt = null;
     this.doubtsBody.hidden = false;
     this.renderDoubts();
-    this.doubtsEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (this.onPhone) {
+      this.playground.hidePanel("steps");
+      this.playground.showPanel("doubts");
+    } else {
+      this.doubtsEl.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
   }
 
   /** The entry the strip shows: the chosen one, or the first with a result. */
@@ -812,7 +864,10 @@ export class PhotoTranscribePlayground {
     const withResult = this.entries.filter((e) => e.result);
     const entry = this.doubtsEntry();
     this.doubtsEl.hidden = !entry;
-    if (!entry) return;
+    if (!entry) {
+      this.playground.hidePanel("doubts");
+      return;
+    }
     this.doubtsEntryId = entry.id;
     this.doubtsEntrySelect.innerHTML = withResult
       .map((e) => `<option value="${e.id}" ${e.id === entry.id ? "selected" : ""}>${escapeHtml(e.name)}</option>`)
@@ -1074,6 +1129,7 @@ export class PhotoTranscribePlayground {
         },
       });
       if (insertNow) this.insertResult(id);
+      this.openDoubtsTab();
       this.doubtsEntryId = id;
       this.selectedDoubt = null;
       this.rawDetails.open = false;
@@ -1320,6 +1376,9 @@ export class PhotoTranscribePlayground {
         this.savePages();
         this.saveEntries();
       }
+      // A first visit on a phone starts at step 1.
+      if (this.onPhone && this.pages.length === 0) this.playground.showPanel("steps");
+      if (this.entries.some((e) => e.result)) this.openDoubtsTab();
     }
   }
 
