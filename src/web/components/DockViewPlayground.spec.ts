@@ -289,6 +289,21 @@ describe("DockViewPlayground", () => {
       expect(consoleButton().style.display).toBe("");
     });
 
+    test("puts the editor in front when there is no source yet, as for a new notation", () => {
+      setWidth(390);
+      expect(make({ initialSource: "" }).dock.api.activePanel?.id).toBe("editor");
+    });
+
+    test("puts the editor in front for an empty source even when the saved layout had the output", async () => {
+      setWidth(390);
+      const first = make();
+      first.dock.show("output");
+      await settle();
+      first.destroy();
+      made.splice(0);
+      expect(make({ initialSource: "  \n" }).dock.api.activePanel?.id).toBe("editor");
+    });
+
     test("keeps the desktop layout at 640 px and wider, with no console button", () => {
       setWidth(640);
       const p = make();

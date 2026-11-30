@@ -25,10 +25,18 @@ export function* walkAtoms(block: Block): Generator<Atom> {
   }
 }
 
+// A group that layout split across beats keeps only its leading atoms. The rest moved into its
+// `splitPieces`, so the walk follows those too. A piece's own derived atoms, such as the held part
+// of a split note or a piece of a nested group, are left out, as their parsed atoms are reached
+// elsewhere.
 function* walkList(atoms: Iterable<Atom>): Generator<Atom> {
   for (const atom of atoms) {
     yield atom;
-    if (atom instanceof Group) yield* walkList(atom.atoms.values());
+    if (!(atom instanceof Group)) continue;
+    yield* walkList(atom.atoms.values());
+    for (const piece of atom.splitPieces) {
+      yield* walkList([...piece.atoms.values()].filter((a) => a.origin == null));
+    }
   }
 }
 
@@ -58,4 +66,19 @@ export function atomAt(block: Block, offset: number): Atom | null {
     }
   }
   return best;
+}
+
+/**
+ * The notes a selection from `start` to `end` touches, in source order. A note counts when the
+ * selection covers any of its text. A group gives its notes rather than itself. An empty selection
+ * gives none, since `atomAt` places a caret.
+ */
+export function atomsIn(block: Block, start: number, end: number): Atom[] {
+  const out: Atom[] = [];
+  if (end <= start) return out;
+  for (const atom of walkAtoms(block)) {
+    const r = atom.sourceRange;
+    if (r && !(atom instanceof Group) && r[0] < end && r[1] > start) out.push(atom);
+  }
+  return out;
 }

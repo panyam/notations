@@ -13,7 +13,8 @@
  * its content.
  *
  * A container narrower than `phoneBreakpoint` gets the phone layout: editor and output as tabs,
- * with the console in a bottom drawer (#118). Crossing the breakpoint builds a new dock in the
+ * with the console in a bottom drawer (#118). The output tab opens in front, or the editor when the
+ * source is empty. Crossing the breakpoint builds a new dock in the
  * other layout, and each layout saves under its own key.
  */
 
@@ -626,6 +627,9 @@ export default class DockViewPlayground {
     this.consoleButton.style.display = phone ? "" : "none";
     this.phoneBar.style.display = phone ? "flex" : "none";
     this.container.appendChild(this.phoneBar);
+    // With nothing to show yet, as for a new notation, the output tab would be blank, so the editor
+    // comes to the front whatever the saved layout had.
+    if (phone && !this.sideBySideEditor.editorElement.value.trim()) this.currentDock.show("editor");
     if (phone) {
       // dockview 8 sends {panel, origin}; earlier releases send the panel itself. Only a move from
       // the editor tab to the output counts, since dockview also reports a group becoming active.
@@ -984,17 +988,16 @@ export default class DockViewPlayground {
     return at ? { at, title: message } : null;
   }
 
-  /** Selects `at` in the editor, focuses it and scrolls the selection into view. */
+  /**
+   * Selects an error's text in the editor. On a phone the editor shares a tab with the output and
+   * the console is a drawer over it, so the editor comes forward first.
+   */
   private selectInEditor(at: ErrorLocation): void {
-    const editor = this.sideBySideEditor.editorElement;
     if (this.currentLayout === "phone") {
       this.hideConsole();
       this.dock.show("editor");
     }
-    editor.focus();
-    editor.setSelectionRange(at.offset, at.offset + at.length);
-    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-    editor.scrollTop = Math.max(0, (at.line - 3) * lineHeight);
+    this.sideBySideEditor.selectSource(at.offset, at.offset + at.length);
   }
 
   private renderConsoleEntry(entry: ConsoleEntry): void {

@@ -1,5 +1,5 @@
 import { load } from "../loader";
-import { atomAt, sourceAtom, walkAtoms } from "../positions";
+import { atomAt, atomsIn, sourceAtom, walkAtoms } from "../positions";
 import { Atom, Group, Literal, Note, Syllable } from "../core";
 
 const parseAtoms = (src: string): Atom[] => {
@@ -67,6 +67,65 @@ describe("atomAt (#102)", () => {
     expect(atomAt(notation, 1)).toBeNull();
     const [spaced] = load("Sw: S  R");
     expect(atomAt(spaced, "Sw: S ".length)).toBeNull();
+  });
+});
+
+describe("atomsIn (panyam/notation#294)", () => {
+  const src = "Sw: S R [G M] ,";
+  const [notation] = load(src);
+  const values = (atoms: Atom[]) => atoms.map((a) => (a as Literal).value);
+
+  test("finds every note a selection touches, in source order", () => {
+    expect(values(atomsIn(notation, src.indexOf("R"), src.indexOf("M") + 1))).toEqual(["R", "G", "M"]);
+  });
+
+  test("counts a note the selection only partly covers", () => {
+    const S = src.indexOf("S R");
+    expect(values(atomsIn(notation, S + 1, src.indexOf("R") + 1))).toEqual(["R"]);
+    expect(values(atomsIn(notation, S - 1, S + 1))).toEqual(["S"]);
+  });
+
+  test("gives the notes in a group, not the group", () => {
+    expect(atomsIn(notation, src.indexOf("["), src.indexOf("]") + 1).some((a: Atom) => a instanceof Group)).toBe(false);
+    expect(values(atomsIn(notation, src.indexOf("["), src.indexOf("]") + 1))).toEqual(["G", "M"]);
+  });
+
+  test("finds nothing for an empty span or one over the role name", () => {
+    expect(atomsIn(notation, src.indexOf("R"), src.indexOf("R"))).toEqual([]);
+    expect(atomsIn(notation, 0, 3)).toEqual([]);
+  });
+});
+
+describe("a group split across beats (panyam/notation#294)", () => {
+  // The outer group runs past its beat, so layout moves D into a new group in the next beat.
+  const src = "Sw: S R [G [M P] D] N";
+  const [notation] = load(src);
+  const at = (text: string) => src.indexOf(text);
+  const values = (atoms: Atom[]) => atoms.filter((a) => a instanceof Literal).map((a) => (a as Literal).value);
+
+  test("walkAtoms still reaches the notes layout moved out of the group, once each", () => {
+    const notes = values([...walkAtoms(notation)]);
+    expect(notes).toEqual(["S", "R", "G", "M", "P", "D", "N"]);
+  });
+
+  test("atomAt and atomsIn find a moved note", () => {
+    expect((atomAt(notation, at("D")) as Literal).value).toBe("D");
+    expect(values(atomsIn(notation, at("P"), at("D") + 1))).toEqual(["P", "D"]);
+  });
+
+  test("the pieces of a split group derive from the group the parser made", () => {
+    const outer = [...walkAtoms(notation)].find((a) => a instanceof Group && a.sourceRange![0] == at("[G"))! as Group;
+    expect(outer.splitPieces.length).toBeGreaterThan(0);
+    for (const piece of outer.splitPieces) {
+      expect(piece.origin).toBe(outer);
+      expect(sourceAtom(piece)).toBe(outer);
+    }
+  });
+
+  test("a group split twice keeps every piece on the parsed group", () => {
+    const long = "Sw: [S R G M P D N S. R. G. M. P.]";
+    const [n] = load(long);
+    expect(values([...walkAtoms(n)])).toEqual(["S", "R", "G", "M", "P", "D", "N", "S", "R", "G", "M", "P"]);
   });
 });
 
