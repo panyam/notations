@@ -251,6 +251,24 @@ body {
     max-width: 800px;
 }
 
+/*
+ * On a page with notation, the notation blocks take the column's full width beside the sidebar,
+ * and everything else keeps the 800px measure (#126). The page grows to 1800px, past which long
+ * rows get hard to scan. A wrapper that holds a notation block goes wide with it.
+ */
+.page-container:has(.notationBlockRoot) {
+    max-width: 1800px;
+}
+
+.content:has(.notationBlockRoot) {
+    max-width: none;
+}
+
+.content:has(.notationBlockRoot) > :not(.content-body),
+.content:has(.notationBlockRoot) .content-body > :not(.notationBlockRoot, :has(.notationBlockRoot)) {
+    max-width: 800px;
+}
+
 .content h1 {
     font-size: 2.5rem;
     margin-bottom: 1rem;
