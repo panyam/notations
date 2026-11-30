@@ -6,17 +6,16 @@ import { Literal, AtomType, Note, Atom, Rest, Space, Syllable, Group, Marker } f
 import { Notation, MetaData as Meta, Command, CmdParam } from "./notation";
 import {
   RawEmbedding,
-  ApplyLayout,
   AddAtoms,
   SetCycle,
   SetBeatDuration,
   SetBreaks,
   ActivateRole,
   CreateRole,
-  CreateLine,
   Section,
   ScopedGroup,
   Repeat,
+  commandNamed,
 } from "./commands";
 
 const ONE = TSU.Num.Fraction.ONE;
@@ -628,30 +627,10 @@ export class Parser {
   private buildCommand(name: string, params: CmdParam[]): Command | null {
     const lName = name.trim().toLowerCase();
     params = params || [];
-    if (lName == "line") {
-      return new CreateLine(params);
-      // } else if (lName == "meta") { return new MetaData(params);
-    } else if (lName == "role") {
-      return new CreateRole(params);
-    } else if (lName == "layout") {
-      return new ApplyLayout(params);
-    } else if (lName == "beatduration") {
-      return new SetBeatDuration(params);
-    } else if (lName == "breaks") {
-      return new SetBreaks(params);
-    } else if (lName == "cycle") {
-      return new SetCycle(params);
-    } else if (lName == "section") {
-      return new Section(params);
-    } else if (lName == "group") {
-      return new ScopedGroup(params);
-    } else if (lName == "repeat") {
-      return new Repeat(params);
-    } else {
-      // Try to set this as the current role
-      this.errors.push(new G.ParseError("Invalid command: " + lName, "InvalidCommand", lName));
-      return null;
-    }
+    const make = commandNamed(lName);
+    if (make) return new make(params);
+    this.errors.push(new G.ParseError("Invalid command: " + lName, "InvalidCommand", lName));
+    return null;
   }
 
   private _spannedRuleHandlers: any = null;

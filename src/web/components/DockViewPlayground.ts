@@ -20,7 +20,7 @@ import { preparePrint, printNotation } from "../../export/print";
 import { downloadPNG, downloadSVG } from "../../export/svg";
 import { Notation } from "../../notation";
 import { GlobalBeatLayout } from "../../beats";
-import { errorLocation, errorMessage, type ErrorLocation } from "../../errors";
+import { errorHint, errorLocation, errorMessage, type ErrorLocation } from "../../errors";
 
 /**
  * Configuration for DockViewPlayground.
@@ -184,6 +184,11 @@ export default class DockViewPlayground {
   private readonly consoleOutput: HTMLElement;
   private consoleEntries: ConsoleEntry[] = [];
   private errorsInLastParse = 0;
+  /** Where the last parse's errors are, for the marks over the editor. */
+  private errorMarks: { at: ErrorLocation; title: string }[] = [];
+  /** The layer over the editor that marks each error's text. */
+  private marksLayer: HTMLElement | null = null;
+  private marksResize: ResizeObserver | null = null;
   private printCleanup: (() => void) | null = null;
   private readonly onBeforePrint = () => {
     if (document.querySelector(".notations-print-root")) return; // print() already made the copy
@@ -325,6 +330,7 @@ export default class DockViewPlayground {
   destroy(): void {
     window.removeEventListener("beforeprint", this.onBeforePrint);
     window.removeEventListener("afterprint", this.onAfterPrint);
+    this.marksResize?.disconnect();
     this.sideBySideEditor.destroy();
     this.dock.dispose();
     this.container.innerHTML = "";
@@ -421,13 +427,17 @@ export default class DockViewPlayground {
         const errors = this.errorsInLastParse;
         this.errorsInLastParse = 0;
         if (errors > 0) this.log(`${plural(errors, "error")}, parsed ${parsed}`, "warning");
-        else this.log(`Parsed ${parsed}`, "info");
+        else {
+          this.log(`Parsed ${parsed}`, "info");
+          this.setErrorMarks([]);
+        }
         c.onNotationParsed?.(notation, beatLayout, elapsedMs);
         c.editorConfig?.onNotationParsed?.(notation, beatLayout, elapsedMs);
       },
       onParseError: (errors, source) => {
         this.errorsInLastParse = errors.length;
-        for (const e of errors) this.logParseError(e, source);
+        const marks = errors.map((e) => this.logParseError(e, source)).filter((m) => m !== null);
+        this.setErrorMarks(marks as { at: ErrorLocation; title: string }[]);
         c.onParseError?.(errors, source);
         c.editorConfig?.onParseError?.(errors, source);
       },
@@ -452,8 +462,96 @@ export default class DockViewPlayground {
       border-radius: 4px;
       outline: none;
     `;
-    element.appendChild(editorEl);
+    // The marks layer sits over the textarea, not behind it, since a page may give the textarea an
+    // opaque background. It takes no clicks.
+    const frame = document.createElement("div");
+    frame.style.cssText = "position: relative; flex: 1; min-height: 0;";
+    const layer = document.createElement("div");
+    layer.className = "dvp-error-marks";
+    layer.setAttribute("aria-hidden", "true");
+    layer.style.cssText =
+      "position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; color: transparent; " +
+      "white-space: pre-wrap; overflow-wrap: break-word; box-sizing: border-box; border-color: transparent;";
+    editorEl.addEventListener("input", () => this.setErrorMarks([]));
+    editorEl.addEventListener("scroll", () => {
+      layer.scrollTop = editorEl.scrollTop;
+      layer.scrollLeft = editorEl.scrollLeft;
+    });
+    frame.append(editorEl, layer);
+    element.appendChild(frame);
+    this.marksLayer = layer;
+    if (typeof ResizeObserver !== "undefined") {
+      this.marksResize = new ResizeObserver(() => this.errorMarks.length > 0 && this.drawErrorMarks());
+      this.marksResize.observe(editorEl);
+    }
+    this.drawErrorMarks();
     return element;
+  }
+
+  private setErrorMarks(marks: { at: ErrorLocation; title: string }[]): void {
+    if (marks.length === 0 && this.errorMarks.length === 0) return;
+    this.errorMarks = marks;
+    this.drawErrorMarks();
+  }
+
+  /**
+   * Draws the marks as a copy of the editor's text, in transparent ink, with each error's span in a
+   * `<mark>`. The copy takes the textarea's font, padding and border widths, and its width without
+   * the scrollbar, so it wraps the same and each mark sits on its text.
+   */
+  private drawErrorMarks(): void {
+    const layer = this.marksLayer;
+    if (!layer) return;
+    layer.replaceChildren();
+    if (this.errorMarks.length === 0) return;
+    const editor = this.sideBySideEditor.editorElement;
+    const cs = getComputedStyle(editor);
+    for (const prop of [
+      "fontFamily",
+      "fontSize",
+      "fontWeight",
+      "fontStyle",
+      "lineHeight",
+      "letterSpacing",
+      "tabSize",
+      "paddingTop",
+      "paddingRight",
+      "paddingBottom",
+      "paddingLeft",
+      "borderTopWidth",
+      "borderRightWidth",
+      "borderBottomWidth",
+      "borderLeftWidth",
+      "borderStyle",
+    ] as const) {
+      (layer.style as any)[prop] = cs[prop];
+    }
+    const borderX = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) || 0;
+    const borderY = parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) || 0;
+    layer.style.left = `${editor.offsetLeft}px`;
+    layer.style.top = `${editor.offsetTop}px`;
+    layer.style.width = `${editor.clientWidth + borderX}px`;
+    layer.style.height = `${editor.clientHeight + borderY}px`;
+
+    const text = editor.value;
+    let from = 0;
+    for (const { at, title } of [...this.errorMarks].sort((a, b) => a.at.offset - b.at.offset)) {
+      if (at.offset < from) continue;
+      layer.append(text.slice(from, at.offset));
+      const mark = document.createElement("mark");
+      mark.title = title;
+      mark.style.cssText =
+        "color: transparent; background: rgba(244, 67, 54, 0.15); " +
+        "text-decoration: underline wavy #f44336; text-decoration-skip-ink: none;";
+      // An error at the end of the input, or on a newline, marks one space so it shows.
+      const span = text.slice(at.offset, at.offset + at.length);
+      mark.textContent = span && span !== "\n" ? span : " ";
+      layer.append(mark);
+      from = at.offset + span.length;
+    }
+    layer.append(text.slice(from));
+    layer.scrollTop = editor.scrollTop;
+    layer.scrollLeft = editor.scrollLeft;
   }
 
   private buildOutputHost(): HTMLElement {
@@ -502,9 +600,10 @@ export default class DockViewPlayground {
    * Logs a parse error with its line and column, when it has them. Its row is then a button that
    * selects the error's text in the editor.
    */
-  private logParseError(error: unknown, source: string): void {
+  private logParseError(error: unknown, source: string): { at: ErrorLocation; title: string } | null {
     const at = errorLocation(error, source);
-    const message = errorMessage(error);
+    const hint = errorHint(error, source);
+    const message = errorMessage(error) + (hint ? `. ${hint}` : "");
     const entry: ConsoleEntry = {
       timestamp: new Date(),
       level: "error",
@@ -513,6 +612,7 @@ export default class DockViewPlayground {
     };
     this.consoleEntries.push(entry);
     this.renderConsoleEntry(entry);
+    return at ? { at, title: message } : null;
   }
 
   /** Selects `at` in the editor, focuses it and scrolls the selection into view. */

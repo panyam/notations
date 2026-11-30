@@ -2,7 +2,7 @@ import * as TSU from "@panyam/tsutils";
 import { Atom } from "./core";
 import { Cycle } from "./cycle";
 import { parseCycle } from "./utils";
-import { Command, RawBlock, Notation, MetaData as Meta, BlockItem, Block } from "./notation";
+import { Command, CmdParam, RawBlock, Notation, MetaData as Meta, BlockItem, Block } from "./notation";
 
 /**
  * Command for embedding raw content in the notation.
@@ -498,4 +498,29 @@ export class Repeat extends Command {
   applyToBlock(_container: Block): void {
     // RepeatBlock handles repeat semantics
   }
+}
+
+/**
+ * The commands a source can call as `\name(...)`, by the name the docs spell. The parser matches a
+ * name ignoring case, and `errorHint` suggests the closest name for a misspelled one.
+ */
+export const COMMANDS: Readonly<Record<string, new (params: CmdParam[]) => Command>> = {
+  line: CreateLine,
+  role: CreateRole,
+  layout: ApplyLayout,
+  beatDuration: SetBeatDuration,
+  breaks: SetBreaks,
+  cycle: SetCycle,
+  section: Section,
+  group: ScopedGroup,
+  repeat: Repeat,
+};
+
+const COMMANDS_BY_LOWER_NAME = new Map<string, new (params: CmdParam[]) => Command>(
+  Object.keys(COMMANDS).map((name) => [name.toLowerCase(), COMMANDS[name]]),
+);
+
+/** The command class for `name`, ignoring case, or undefined for a name with no command. */
+export function commandNamed(name: string): (new (params: CmdParam[]) => Command) | undefined {
+  return COMMANDS_BY_LOWER_NAME.get(name.toLowerCase());
 }

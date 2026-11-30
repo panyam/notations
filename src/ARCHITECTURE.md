@@ -135,6 +135,8 @@ Token handlers push a `TokenizerError` and return null to drop a token. They can
 `errors.ts` turns any of these into a line and column (`errorLocation`) and a short message
 (`errorMessage`). A command error keeps only the command's name, so `errorLocation` searches the
 source for it. A new error type with a position needs a case there (panyam/notation#152).
+`errorHint` suggests a fix: the bracket left open, or the closest name in `COMMANDS` (#129).
+`COMMANDS` in `commands.ts` is the one list of command names, and the parser builds from it.
 
 Tokenizer gotcha: galore gives `%skip` rules priority 40 and `%token` rules 10, and priority
 wins before match length. A token can't claim leading whitespace, so a `^`-anchored token never
