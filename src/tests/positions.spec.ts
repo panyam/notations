@@ -1,5 +1,5 @@
 import { load } from "../loader";
-import { atomAt, sourceAtom, walkAtoms } from "../positions";
+import { atomAt, atomsIn, sourceAtom, walkAtoms } from "../positions";
 import { Atom, Group, Literal, Note, Syllable } from "../core";
 
 const parseAtoms = (src: string): Atom[] => {
@@ -67,6 +67,32 @@ describe("atomAt (#102)", () => {
     expect(atomAt(notation, 1)).toBeNull();
     const [spaced] = load("Sw: S  R");
     expect(atomAt(spaced, "Sw: S ".length)).toBeNull();
+  });
+});
+
+describe("atomsIn (panyam/notation#294)", () => {
+  const src = "Sw: S R [G M] ,";
+  const [notation] = load(src);
+  const values = (atoms: Atom[]) => atoms.map((a) => (a as Literal).value);
+
+  test("finds every note a selection touches, in source order", () => {
+    expect(values(atomsIn(notation, src.indexOf("R"), src.indexOf("M") + 1))).toEqual(["R", "G", "M"]);
+  });
+
+  test("counts a note the selection only partly covers", () => {
+    const S = src.indexOf("S R");
+    expect(values(atomsIn(notation, S + 1, src.indexOf("R") + 1))).toEqual(["R"]);
+    expect(values(atomsIn(notation, S - 1, S + 1))).toEqual(["S"]);
+  });
+
+  test("gives the notes in a group, not the group", () => {
+    expect(atomsIn(notation, src.indexOf("["), src.indexOf("]") + 1).some((a: Atom) => a instanceof Group)).toBe(false);
+    expect(values(atomsIn(notation, src.indexOf("["), src.indexOf("]") + 1))).toEqual(["G", "M"]);
+  });
+
+  test("finds nothing for an empty span or one over the role name", () => {
+    expect(atomsIn(notation, src.indexOf("R"), src.indexOf("R"))).toEqual([]);
+    expect(atomsIn(notation, 0, 3)).toEqual([]);
   });
 });
 

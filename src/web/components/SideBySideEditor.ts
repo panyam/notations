@@ -12,7 +12,7 @@
  */
 
 import { load } from "../../loader";
-import { atomAt } from "../../positions";
+import { atomAt, atomsIn } from "../../positions";
 import { NotationView } from "../../carnatic";
 import { GridLayoutGroup } from "../../grids";
 import { Notation } from "../../notation";
@@ -79,8 +79,9 @@ export interface SideBySideEditorConfig {
 
   /**
    * Keeps the editor's caret and the rendered notation in step. A caret on a note marks that note
-   * in the output with `mark-cursor`, and a click on a rendered note selects its text in the
-   * editor. Both wait while the editor holds text that hasn't been rendered yet, since the output
+   * in the output with `mark-cursor`, and a selection marks every note it covers. A click on a
+   * rendered note selects its text in the editor, and a shift-click extends the selection to it.
+   * Both wait while the editor holds text that hasn't been rendered yet, since the output
    * no longer matches it. On by default.
    */
   cursorSync?: boolean;
@@ -270,7 +271,7 @@ export default class SideBySideEditor {
       for (const type of ["keyup", "click", "select", "focus", "input"]) {
         this.editorElement.addEventListener(type, () => this.syncCursorToOutput());
       }
-      this.outputElement.addEventListener("click", (e) => this.syncCursorToEditor(e.target as Element));
+      this.outputElement.addEventListener("click", (e) => this.syncCursorToEditor(e.target as Element, e.shiftKey));
     }
 
     // Scroll synchronization
@@ -292,24 +293,60 @@ export default class SideBySideEditor {
     return this.notation != null && this.editorElement.value === this.renderedSource;
   }
 
-  /** Marks the note under the editor's caret, or clears the mark when there is none. */
+  /**
+   * Selects the source from `start` to `end`, focuses the editor and scrolls the selection into
+   * view when it's off screen. Then it marks the notes the selection covers in the output, as a
+   * caret or selection made by hand would.
+   */
+  selectSource(start: number, end: number): void {
+    const editor = this.editorElement;
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(start, end);
+    this.scrollToOffset(start);
+    this.syncCursorToOutput();
+  }
+
+  /** Scrolls the editor so the line holding `offset` shows, a third of the way down. */
+  private scrollToOffset(offset: number): void {
+    const editor = this.editorElement;
+    const cs = getComputedStyle(editor);
+    const lineHeight = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 14) * 1.2;
+    const line = editor.value.slice(0, offset).split("\n").length;
+    const top = (parseFloat(cs.paddingTop) || 0) + (line - 1) * lineHeight;
+    if (top < editor.scrollTop || top + lineHeight > editor.scrollTop + editor.clientHeight) {
+      editor.scrollTop = Math.max(0, top - editor.clientHeight / 3);
+    }
+  }
+
+  /**
+   * Marks the notes the editor's selection covers, or the note under its caret, and clears the
+   * mark when there is none.
+   */
   private syncCursorToOutput(): void {
     if (!this.config.cursorSync) return;
     this.notationView.unmark("cursor");
     if (!this.outputIsCurrent) return;
-    const atom = atomAt(this.notation!, this.editorElement.selectionStart);
-    if (atom) this.notationView.mark(atom, "cursor");
+    const { selectionStart, selectionEnd } = this.editorElement;
+    const caret = atomAt(this.notation!, selectionStart);
+    const atoms =
+      selectionEnd > selectionStart ? atomsIn(this.notation!, selectionStart, selectionEnd) : caret ? [caret] : [];
+    for (const atom of atoms) this.notationView.mark(atom, "cursor");
   }
 
-  /** Selects the source of the note drawn at `target`, if it is one. */
-  private syncCursorToEditor(target: Element): void {
+  /**
+   * Selects the source of the note drawn at `target`, if it is one. With `extend`, as for a
+   * shift-click, the selection grows from where it is to take in that note.
+   */
+  private syncCursorToEditor(target: Element, extend = false): void {
     if (!this.outputIsCurrent) return;
     const atom = this.notationView.atomFor(target);
     if (!atom?.sourceRange) return;
-    this.editorElement.focus();
-    this.editorElement.setSelectionRange(atom.sourceRange[0], atom.sourceRange[1]);
-    this.notationView.unmark("cursor");
-    this.notationView.mark(atom, "cursor");
+    let [start, end] = atom.sourceRange;
+    if (extend) {
+      start = Math.min(start, this.editorElement.selectionStart);
+      end = Math.max(end, this.editorElement.selectionEnd);
+    }
+    this.selectSource(start, end);
   }
 
   /**

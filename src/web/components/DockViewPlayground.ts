@@ -615,15 +615,6 @@ export default class DockViewPlayground {
     return at ? { at, title: message } : null;
   }
 
-  /** Selects `at` in the editor, focuses it and scrolls the selection into view. */
-  private selectInEditor(at: ErrorLocation): void {
-    const editor = this.sideBySideEditor.editorElement;
-    editor.focus();
-    editor.setSelectionRange(at.offset, at.offset + at.length);
-    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
-    editor.scrollTop = Math.max(0, (at.line - 3) * lineHeight);
-  }
-
   private renderConsoleEntry(entry: ConsoleEntry): void {
     const at = entry.location;
     const line = document.createElement(at ? "button" : "div");
@@ -632,7 +623,7 @@ export default class DockViewPlayground {
       line.style.cssText +=
         "display: block; width: 100%; text-align: left; background: none; border-width: 0 0 1px; font: inherit; cursor: pointer;";
       line.title = `Go to line ${at.line}`;
-      line.addEventListener("click", () => this.selectInEditor(at));
+      line.addEventListener("click", () => this.sideBySideEditor.selectSource(at.offset, at.offset + at.length));
     }
     if (entry.level === "error") {
       line.style.color = "#f44336";

@@ -59,3 +59,18 @@ export function atomAt(block: Block, offset: number): Atom | null {
   }
   return best;
 }
+
+/**
+ * The notes a selection from `start` to `end` touches, in source order. A note counts when the
+ * selection covers any of its text. A group gives its notes rather than itself. An empty selection
+ * gives none, since `atomAt` places a caret.
+ */
+export function atomsIn(block: Block, start: number, end: number): Atom[] {
+  const out: Atom[] = [];
+  if (end <= start) return out;
+  for (const atom of walkAtoms(block)) {
+    const r = atom.sourceRange;
+    if (r && !(atom instanceof Group) && r[0] < end && r[1] > start) out.push(atom);
+  }
+  return out;
+}

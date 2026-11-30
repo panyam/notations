@@ -98,4 +98,84 @@ describe("cursor sync (panyam/notation#294)", () => {
     (g.querySelector("text") ?? g).dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(editor.editorElement.selectionStart).toBe(R);
   });
+
+  test("a selection across several notes marks each of them", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    editor.editorElement.setSelectionRange(R, SRC.indexOf("G") + 1);
+    editor.editorElement.dispatchEvent(new Event("select"));
+    expect(marked(editor).sort()).toEqual(
+      [atomOf(editor, "R"), atomOf(editor, "G")].map((g) => g.getAttribute("sourceatomid")).sort(),
+    );
+  });
+
+  test("shift-clicking a rendered note extends the selection to it", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    caretAt(editor, R);
+    const m = atomOf(editor, "M");
+    (m.querySelector("text") ?? m).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    const { selectionStart, selectionEnd, value } = editor.editorElement;
+    expect(value.substring(selectionStart, selectionEnd)).toBe("R G M");
+    expect(marked(editor).length).toBe(3);
+  });
+
+  test("shift-clicking a note before the selection extends it backwards", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    editor.selectSource(SRC.indexOf("G"), SRC.indexOf("G") + 1);
+    const r = atomOf(editor, "R");
+    (r.querySelector("text") ?? r).dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    const { selectionStart, selectionEnd, value } = editor.editorElement;
+    expect(value.substring(selectionStart, selectionEnd)).toBe("R G");
+  });
+});
+
+describe("selectSource (panyam/notation#294)", () => {
+  const SRC = "Sw: S R G M";
+  const lines = Array.from({ length: 50 }, (_, i) => `Sw: S R ${i}`).join("\n");
+  const lineStart = (n: number) =>
+    lines
+      .split("\n")
+      .slice(0, n - 1)
+      .join("\n").length + 1;
+
+  function tallEditor(): SideBySideEditor {
+    const editor = new SideBySideEditor({ initialSource: lines });
+    document.body.appendChild(editor.editorElement);
+    editor.editorElement.style.lineHeight = "20px";
+    Object.defineProperty(editor.editorElement, "clientHeight", { value: 100, configurable: true });
+    return editor;
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  test("selects the span, focuses the editor and marks the note there", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    document.body.appendChild(editor.editorElement);
+    const r = SRC.indexOf("R");
+    editor.selectSource(r, r + 1);
+    const ed = editor.editorElement;
+    expect([ed.selectionStart, ed.selectionEnd]).toEqual([r, r + 1]);
+    expect(document.activeElement).toBe(ed);
+    expect(editor.outputElement.querySelectorAll(".mark-cursor").length).toBe(1);
+  });
+
+  test("scrolls a line below the fold into view", () => {
+    const editor = tallEditor();
+    editor.selectSource(lineStart(40), lineStart(40) + 2);
+    const top = 39 * 20;
+    const { scrollTop } = editor.editorElement;
+    expect(top).toBeGreaterThanOrEqual(scrollTop);
+    expect(top + 20).toBeLessThanOrEqual(scrollTop + 100);
+  });
+
+  test("leaves the scroll alone for a line already in view", () => {
+    const editor = tallEditor();
+    editor.selectSource(lineStart(40), lineStart(40) + 2);
+    const before = editor.editorElement.scrollTop;
+    editor.selectSource(lineStart(41), lineStart(41) + 2);
+    expect(editor.editorElement.scrollTop).toBe(before);
+    editor.selectSource(0, 2);
+    expect(editor.editorElement.scrollTop).toBe(0);
+  });
 });
