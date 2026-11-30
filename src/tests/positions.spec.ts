@@ -96,6 +96,39 @@ describe("atomsIn (panyam/notation#294)", () => {
   });
 });
 
+describe("a group split across beats (panyam/notation#294)", () => {
+  // The outer group runs past its beat, so layout moves D into a new group in the next beat.
+  const src = "Sw: S R [G [M P] D] N";
+  const [notation] = load(src);
+  const at = (text: string) => src.indexOf(text);
+  const values = (atoms: Atom[]) => atoms.filter((a) => a instanceof Literal).map((a) => (a as Literal).value);
+
+  test("walkAtoms still reaches the notes layout moved out of the group, once each", () => {
+    const notes = values([...walkAtoms(notation)]);
+    expect(notes).toEqual(["S", "R", "G", "M", "P", "D", "N"]);
+  });
+
+  test("atomAt and atomsIn find a moved note", () => {
+    expect((atomAt(notation, at("D")) as Literal).value).toBe("D");
+    expect(values(atomsIn(notation, at("P"), at("D") + 1))).toEqual(["P", "D"]);
+  });
+
+  test("the pieces of a split group derive from the group the parser made", () => {
+    const outer = [...walkAtoms(notation)].find((a) => a instanceof Group && a.sourceRange![0] == at("[G"))! as Group;
+    expect(outer.splitPieces.length).toBeGreaterThan(0);
+    for (const piece of outer.splitPieces) {
+      expect(piece.origin).toBe(outer);
+      expect(sourceAtom(piece)).toBe(outer);
+    }
+  });
+
+  test("a group split twice keeps every piece on the parsed group", () => {
+    const long = "Sw: [S R G M P D N S. R. G. M. P.]";
+    const [n] = load(long);
+    expect(values([...walkAtoms(n)])).toEqual(["S", "R", "G", "M", "P", "D", "N", "S", "R", "G", "M", "P"]);
+  });
+});
+
 describe("tokenizer error lengths", () => {
   // tlex's Token.end is exclusive, so a token is end - start characters long.
   test("an invalid gamaka's error covers exactly its text", () => {

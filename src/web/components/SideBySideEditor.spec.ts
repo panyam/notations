@@ -139,6 +139,39 @@ describe("cursor sync (panyam/notation#294)", () => {
   });
 });
 
+describe("cursor sync in a group split across beats (panyam/notation#294)", () => {
+  // Layout moves D, the end of the outer group, into the next beat.
+  const SRC = "Sw: S R [G [M P] D] N";
+  const marked = (editor: SideBySideEditor) =>
+    [...editor.outputElement.querySelectorAll(".mark-cursor text")].map((t) => t.textContent!.trim()).filter((t) => t);
+  const note = (editor: SideBySideEditor, value: string) =>
+    [...editor.outputElement.querySelectorAll("g.atomViewRootGroup")].find((g) => g.textContent?.trim() == value)!;
+  const select = (editor: SideBySideEditor, start: number, end: number) => {
+    editor.editorElement.setSelectionRange(start, end);
+    editor.editorElement.dispatchEvent(new Event("select"));
+  };
+
+  test("a caret on the moved note marks it", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    select(editor, SRC.indexOf("D"), SRC.indexOf("D"));
+    expect(marked(editor)).toEqual(["D"]);
+  });
+
+  test("a caret on the group's [ marks every note in it, in both beats", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    select(editor, SRC.indexOf("[G"), SRC.indexOf("[G"));
+    expect(marked(editor).sort()).toEqual(["D", "G", "M", "P"]);
+  });
+
+  test("clicking the moved note selects its text", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    const d = note(editor, "D");
+    (d.querySelector("text") ?? d).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const { selectionStart, selectionEnd, value } = editor.editorElement;
+    expect(value.substring(selectionStart, selectionEnd)).toBe("D");
+  });
+});
+
 describe("selectSource (panyam/notation#294)", () => {
   const SRC = "Sw: S R G M";
   const lines = Array.from({ length: 50 }, (_, i) => `Sw: S R ${i}`).join("\n");
