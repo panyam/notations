@@ -307,7 +307,8 @@ textarea.pt-input { resize: vertical; }
 @media (max-width: 800px) {
     .pt-container { flex-direction: column; height: auto; overflow: visible; }
     .pt-side { width: 100%; border-right: none; border-bottom: 1px solid var(--pt-border); overflow: visible; }
-    .pt-main { height: 85vh; }
+    /* flex: none, since flex: 1's zero basis would win over the height in a column (#118). */
+    .pt-main { flex: none; height: 85vh; }
     .pt-toolbar { flex-wrap: wrap; padding: 0.4rem 16px; }
 }
 

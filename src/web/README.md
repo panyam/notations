@@ -169,7 +169,14 @@ editor.render();
 
 ### DockViewPlayground
 
-Complete playground with resizable DockView panels (editor, output, console).
+Complete playground with resizable DockView panels (editor, output, console). The output
+reflows its rows to fit the panel.
+
+A container narrower than `phoneBreakpoint` (640 px by default) gets the phone layout. The editor
+and output become tabs with the output in front. The console sits in a bottom drawer that a parse
+error opens, and a Console button in the corner opens it too. Each layout saves under its own key.
+A resize across the breakpoint builds a new dock, so code that hangs a Panels menu off `dock`
+rebuilds it in `onLayoutChange`.
 
 ```typescript
 import { DockViewPlayground, DockViewPlaygroundConfig } from "notations-web";
@@ -180,6 +187,8 @@ const config: DockViewPlaygroundConfig = {
   persistLayout: true,
   storageKey: "my-playground-layout",
   layoutVersion: 1,  // Increment to force layout reset
+  phoneBreakpoint: 640,  // 0 keeps the desktop layout at every width
+  onLayoutChange: (layout, dock) => dock.panelsMenu(toolbar),
   syncScroll: true,
   markdownParser: (content) => marked.parse(content),
   onSourceChange: (source) => console.log("Changed"),

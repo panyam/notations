@@ -11,6 +11,10 @@
  * The dock is `@panyam/tsappkit-dock`'s `createDock` over dockview-core. The editor and output
  * come from one SideBySideEditor, built before the dock, so closing and reopening a panel keeps
  * its content.
+ *
+ * A container narrower than `phoneBreakpoint` gets the phone layout: editor and output as tabs,
+ * with the console in a bottom drawer (#118). Crossing the breakpoint builds a new dock in the
+ * other layout, and each layout saves under its own key.
  */
 
 import { createDock, type Dock, type PanelDef } from "@panyam/tsappkit-dock";
@@ -43,6 +47,29 @@ export interface DockViewPlaygroundConfig {
    * @default 0.1
    */
   consoleHeight?: number;
+
+  /**
+   * The container width, in px, below which the playground uses the phone layout. Editor and
+   * output share one group as tabs with the output in front, and the console sits in a bottom
+   * drawer that a parse error opens. A resize across it switches layouts. 0 keeps the desktop
+   * layout at every width.
+   * @default 640
+   */
+  phoneBreakpoint?: number;
+
+  /**
+   * The console drawer's height in the phone layout, as a share of the container's height.
+   * A height the reader dragged to is saved with the phone layout.
+   * @default 0.4
+   */
+  consoleDrawerHeight?: number;
+
+  /**
+   * Called after a resize across `phoneBreakpoint` switches layouts, with the new layout and its
+   * dock. The old dock is disposed by then, so anything built on it, such as a Panels menu, has to
+   * be built again on this one. It isn't called for the layout the playground starts with.
+   */
+  onLayoutChange?: (layout: PlaygroundLayout, dock: Dock) => void;
 
   /**
    * Whether to persist layout to localStorage.
@@ -82,7 +109,8 @@ export interface DockViewPlaygroundConfig {
   markdownParser?: (content: string) => string;
 
   /**
-   * SideBySideEditor configuration options.
+   * SideBySideEditor configuration options. `reflow` is on unless this turns it off, so the output
+   * breaks rows to fit its panel at every width.
    */
   editorConfig?: Partial<SideBySideEditorConfig>;
 
@@ -124,11 +152,19 @@ export interface DockViewPlaygroundConfig {
 const DEFAULT_CONFIG: DockViewPlaygroundConfig = {
   showConsole: true,
   consoleHeight: 0.1,
+  phoneBreakpoint: 640,
+  consoleDrawerHeight: 0.4,
   persistLayout: true,
   storageKey: "notations-playground-layout",
   layoutVersion: 1,
   syncScroll: true,
 };
+
+/**
+ * Which arrangement the playground shows. `desktop` puts the editor and output side by side with
+ * the console below. `phone` makes the editor and output tabs and puts the console in a drawer.
+ */
+export type PlaygroundLayout = "desktop" | "phone";
 
 /**
  * Console log entry.
@@ -175,9 +211,28 @@ export default class DockViewPlayground {
   /**
    * The dock holding the editor, output and console panels, with the ids "editor", "output" and
    * "console". Use it for a Panels menu (`dock.panelsMenu(host)`), to move a panel into a drawer
-   * (`dock.place`), or reach dockview itself through `dock.api`.
+   * (`dock.place`), or reach dockview itself through `dock.api`. A switch between the desktop and
+   * phone layouts replaces it with a new dock, so read it again after `onLayoutChange`.
    */
-  readonly dock: Dock;
+  get dock(): Dock {
+    return this.currentDock;
+  }
+
+  /** The layout the playground shows now. It follows the container's width; see `phoneBreakpoint`. */
+  get layout(): PlaygroundLayout {
+    return this.currentLayout;
+  }
+
+  private currentDock!: Dock;
+  private currentLayout: PlaygroundLayout = "desktop";
+  /** Whether each drawer is open, as the dock last reported. */
+  private readonly drawersOpen = new Set<string>();
+  /** Whether the last render had errors, so showing the output on a phone can open the console. */
+  private lastRenderHadErrors = false;
+  /** Opens the console drawer in the phone layout, where a closed drawer has no handle. */
+  private readonly consoleButton: HTMLButtonElement;
+  private readonly containerResize: ResizeObserver | null = null;
+  private readonly isDark: () => boolean;
 
   private readonly sideBySideEditor: SideBySideEditor;
   private readonly hosts: Record<"editor" | "output" | "console", HTMLElement>;
@@ -213,6 +268,7 @@ export default class DockViewPlayground {
     container.style.width = container.style.width || "100%";
 
     this.consoleOutput = this.buildConsoleOutput();
+    this.consoleButton = this.buildConsoleButton();
     this.sideBySideEditor = new SideBySideEditor(this.editorConfig());
     this.hosts = {
       editor: this.buildEditorHost(),
@@ -220,27 +276,12 @@ export default class DockViewPlayground {
       console: this.buildConsoleHost(),
     };
 
-    const isDark = this.config.isDarkMode ?? (() => document.documentElement.classList.contains("dark"));
-    const panels: PanelDef[] = [
-      { id: "editor", title: "Editor" },
-      { id: "output", title: "Notation Output", position: { direction: "right", referencePanel: "editor" } },
-      {
-        id: "console",
-        title: "Console",
-        position: { direction: "below", referencePanel: "editor" },
-        defaultOpen: this.config.showConsole !== false,
-      },
-    ];
-    this.dock = createDock({
-      container,
-      panels,
-      defaultLayout: (api) => this.defaultLayout(api),
-      hostFor: (id) => this.hosts[id as keyof typeof this.hosts],
-      storage: this.config.persistLayout ? localStorage : null,
-      key: `${this.config.storageKey}-v${this.config.layoutVersion}`,
-      theme: () => (isDark() ? "dark" : "light"),
-      moveMenu: false,
-    });
+    this.isDark = this.config.isDarkMode ?? (() => document.documentElement.classList.contains("dark"));
+    this.buildDock(this.layoutForWidth(container.clientWidth || window.innerWidth));
+    if (typeof ResizeObserver !== "undefined") {
+      this.containerResize = new ResizeObserver(() => this.followWidth());
+      this.containerResize.observe(container);
+    }
 
     // The SideBySideEditor renders in its constructor, before its output element is in the
     // page, so render again once the dock has placed it.
@@ -331,8 +372,9 @@ export default class DockViewPlayground {
     window.removeEventListener("beforeprint", this.onBeforePrint);
     window.removeEventListener("afterprint", this.onAfterPrint);
     this.marksResize?.disconnect();
+    this.containerResize?.disconnect();
     this.sideBySideEditor.destroy();
-    this.dock.dispose();
+    this.currentDock.dispose();
     this.container.innerHTML = "";
   }
 
@@ -345,26 +387,34 @@ export default class DockViewPlayground {
   }
 
   /**
-   * Returns whether the console panel is open, in the grid or anywhere else the dock put it.
+   * Returns whether the console can be seen: open in the grid or a float, or in a drawer that is
+   * open. A console in a closed drawer counts as hidden.
    */
   isConsoleVisible(): boolean {
-    return this.dock.where("console") !== null;
+    const at = this.dock.where("console");
+    if (at === null) return false;
+    return at.kind !== "drawer" || this.drawersOpen.has(at.edge);
   }
 
   /**
-   * Shows the console panel, below the editor if it was closed.
+   * Shows the console. A closed console opens below the editor in the desktop layout, and in the
+   * bottom drawer in the phone layout. A console in a closed drawer opens the drawer.
    */
   showConsole(): void {
     if (this.isConsoleVisible()) return;
+    const wasClosed = this.dock.where("console") === null;
     this.dock.show("console");
-    this.sizeConsole(this.dock.api);
+    if (wasClosed) this.sizeConsole(this.dock.api);
   }
 
   /**
-   * Hides the console panel.
+   * Hides the console. A console in a drawer stays there, and the drawer closes.
    */
   hideConsole(): void {
-    if (this.isConsoleVisible()) this.dock.toggle("console");
+    if (!this.isConsoleVisible()) return;
+    const at = this.dock.where("console");
+    if (at?.kind === "drawer") this.dock.toggleDrawer(at.edge, false);
+    else this.dock.toggle("console");
   }
 
   /**
@@ -375,6 +425,115 @@ export default class DockViewPlayground {
     if (this.isConsoleVisible()) this.hideConsole();
     else this.showConsole();
     return this.isConsoleVisible();
+  }
+
+  private layoutForWidth(width: number): PlaygroundLayout {
+    const breakpoint = this.config.phoneBreakpoint ?? 0;
+    return width > 0 && width < breakpoint ? "phone" : "desktop";
+  }
+
+  /**
+   * Switches layouts when the container's width has crossed `phoneBreakpoint`. A hidden container
+   * has no width, and keeps its layout until it shows again.
+   */
+  private followWidth(): void {
+    const width = this.container.clientWidth;
+    if (width === 0) return;
+    const layout = this.layoutForWidth(width);
+    if (layout === this.currentLayout) return;
+    this.currentDock.dispose();
+    this.buildDock(layout);
+    // The output's new panel may be a different width, so lay the rows out again.
+    requestAnimationFrame(() => this.render());
+    this.config.onLayoutChange?.(layout, this.currentDock);
+  }
+
+  /**
+   * Builds the dock for `layout`. The panels keep their host elements across layouts, so the
+   * editor's text, the output and the console's lines carry over.
+   */
+  private buildDock(layout: PlaygroundLayout): void {
+    const phone = layout === "phone";
+    const showConsole = this.config.showConsole !== false;
+    const panels: PanelDef[] = phone
+      ? [
+          { id: "editor", title: "Editor" },
+          { id: "output", title: "Notation Output", position: { direction: "within", referencePanel: "editor" } },
+          {
+            id: "console",
+            title: "Console",
+            defaultOpen: showConsole,
+            defaultPlacement: { kind: "drawer", edge: "bottom" },
+          },
+        ]
+      : [
+          { id: "editor", title: "Editor" },
+          { id: "output", title: "Notation Output", position: { direction: "right", referencePanel: "editor" } },
+          {
+            id: "console",
+            title: "Console",
+            position: { direction: "below", referencePanel: "editor" },
+            defaultOpen: showConsole,
+          },
+        ];
+    const version = `v${this.config.layoutVersion}`;
+    this.currentLayout = layout;
+    this.drawersOpen.clear();
+    this.currentDock = createDock({
+      container: this.container,
+      panels,
+      defaultLayout: (api) => (phone ? this.phoneLayout(api) : this.defaultLayout(api)),
+      hostFor: (id) => this.hosts[id as keyof typeof this.hosts],
+      storage: this.config.persistLayout ? localStorage : null,
+      key: phone ? `${this.config.storageKey}-phone-${version}` : `${this.config.storageKey}-${version}`,
+      theme: () => (this.isDark() ? "dark" : "light"),
+      moveMenu: false,
+      // The drawer holds only the console, whose own header has Clear, so it needs no tab strip.
+      drawers: { bottom: { size: this.config.consoleDrawerHeight ?? 0.4, tabs: false } },
+      drawerChanged: (edge, open, active) => {
+        if (open) this.drawersOpen.add(edge);
+        else this.drawersOpen.delete(edge);
+        // A hidden log can't scroll, so the newest lines come into view once the drawer shows.
+        if (open && active === "console") this.consoleOutput.scrollTop = this.consoleOutput.scrollHeight;
+      },
+    });
+    this.consoleButton.style.display = phone ? "" : "none";
+    this.container.appendChild(this.consoleButton);
+    if (phone) {
+      // dockview 8 sends {panel, origin}; earlier releases send the panel itself. Only a move from
+      // the editor tab to the output counts, since dockview also reports a group becoming active.
+      let previous = this.currentDock.api.activePanel?.id;
+      this.currentDock.api.onDidActivePanelChange((e: any) => {
+        const id = (e?.panel ?? e)?.id;
+        if (id === "output" && previous === "editor") this.openConsoleOnErrors();
+        if (id) previous = id;
+      });
+    }
+  }
+
+  private typingInEditor(): boolean {
+    return !!this.sideBySideEditor && document.activeElement === this.sideBySideEditor.editorElement;
+  }
+
+  /** Opens the console when the last render had errors, in the phone layout only. */
+  private openConsoleOnErrors(): void {
+    if (this.currentLayout !== "phone" || !this.lastRenderHadErrors) return;
+    this.showConsole();
+  }
+
+  /**
+   * Editor and output as tabs in one group, with the output in front. The dock puts the console
+   * in the bottom drawer afterwards, closed.
+   */
+  private phoneLayout(api: DockviewApi): void {
+    api.addPanel({ id: "editor", component: "editor", title: "Editor" });
+    api.addPanel({
+      id: "output",
+      component: "output",
+      title: "Notation Output",
+      position: { direction: "within", referencePanel: "editor" },
+    });
+    api.getPanel("output")?.api.setActive();
   }
 
   /**
@@ -416,6 +575,7 @@ export default class DockViewPlayground {
       syncScroll: c.syncScroll,
       cursorSync: c.cursorSync ?? true,
       markdownParser: c.markdownParser,
+      reflow: true,
       ...c.editorConfig,
       onSourceChange: (source) => {
         this.log(`Source changed (${source.length} chars)`, "info");
@@ -426,6 +586,10 @@ export default class DockViewPlayground {
         const parsed = `${plural(beatLayout.gridModelsForLine.size, "line")} in ${Math.round(elapsedMs)} ms`;
         const errors = this.errorsInLastParse;
         this.errorsInLastParse = 0;
+        this.lastRenderHadErrors = errors > 0;
+        this.updateConsoleButton(errors);
+        // A reader typing in the editor sees the marks there; the drawer would cover the text.
+        if (errors > 0 && !this.typingInEditor()) this.openConsoleOnErrors();
         if (errors > 0) this.log(`${plural(errors, "error")}, parsed ${parsed}`, "warning");
         else {
           this.log(`Parsed ${parsed}`, "info");
@@ -564,6 +728,27 @@ export default class DockViewPlayground {
     return element;
   }
 
+  private buildConsoleButton(): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "dvp-console-toggle";
+    button.textContent = "Console";
+    button.style.cssText =
+      "position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 5; padding: 0.25rem 0.625rem; " +
+      "font-size: 0.75rem; border-radius: 999px; cursor: pointer; " +
+      "border: 1px solid var(--dv-separator-border, #ccc); " +
+      "background: var(--dv-group-view-background-color, Canvas); color: var(--dv-activegroup-visiblepanel-tab-color, CanvasText);";
+    button.onclick = () => this.toggleConsole();
+    return button;
+  }
+
+  /** Puts the last render's error count on the console button, and colours it when there are any. */
+  private updateConsoleButton(errors: number): void {
+    this.consoleButton.textContent = errors > 0 ? `Console · ${plural(errors, "error")}` : "Console";
+    this.consoleButton.style.color =
+      errors > 0 ? "#f44336" : "var(--dv-activegroup-visiblepanel-tab-color, CanvasText)";
+  }
+
   private buildConsoleOutput(): HTMLElement {
     const out = document.createElement("div");
     out.className = "dvp-console-output";
@@ -571,14 +756,19 @@ export default class DockViewPlayground {
     out.setAttribute("tabindex", "0");
     out.setAttribute("role", "log");
     out.setAttribute("aria-label", "Console");
-    out.style.cssText = `flex: 1; overflow: auto; padding: 0.5rem; font-family: ${MONO}; font-size: 0.75rem;`;
+    out.style.cssText = `flex: 1; min-height: 0; overflow: auto; padding: 0.5rem; font-family: ${MONO}; font-size: 0.75rem;`;
     return out;
   }
 
   private buildConsoleHost(): HTMLElement {
+    // A drawer shows and hides its panel by setting the host's display, so the flex column goes on
+    // an element inside it.
+    const host = document.createElement("div");
+    host.style.cssText = "height: 100%;";
     const element = document.createElement("div");
     element.className = "dvp-panel dvp-console-panel";
     element.style.cssText = "display: flex; flex-direction: column; height: 100%;";
+    host.appendChild(element);
 
     const header = document.createElement("div");
     header.className = "dvp-console-header";
@@ -593,7 +783,7 @@ export default class DockViewPlayground {
 
     element.appendChild(header);
     element.appendChild(this.consoleOutput);
-    return element;
+    return host;
   }
 
   /**
@@ -618,6 +808,10 @@ export default class DockViewPlayground {
   /** Selects `at` in the editor, focuses it and scrolls the selection into view. */
   private selectInEditor(at: ErrorLocation): void {
     const editor = this.sideBySideEditor.editorElement;
+    if (this.currentLayout === "phone") {
+      this.hideConsole();
+      this.dock.show("editor");
+    }
     editor.focus();
     editor.setSelectionRange(at.offset, at.offset + at.length);
     const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;

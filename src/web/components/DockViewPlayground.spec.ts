@@ -3,13 +3,23 @@
  */
 import DockViewPlayground, { DockViewPlaygroundConfig } from "./DockViewPlayground";
 
-// jsdom has no ResizeObserver, and dockview watches its container with one.
-class NoResize {
-  observe() {}
+// jsdom has no ResizeObserver, and dockview watches its container with one. This one keeps its
+// callbacks, so a test can resize the container.
+const observers = new Set<FakeResize>();
+class FakeResize {
+  readonly targets: Element[] = [];
+  constructor(readonly callback: (entries: unknown[]) => void) {
+    observers.add(this);
+  }
+  observe(el: Element) {
+    this.targets.push(el);
+  }
   unobserve() {}
-  disconnect() {}
+  disconnect() {
+    observers.delete(this);
+  }
 }
-(globalThis as any).ResizeObserver = NoResize;
+(globalThis as any).ResizeObserver = FakeResize;
 // The notation renderer measures SVG text, and jsdom has no layout.
 (SVGElement.prototype as any).getBBox = () => ({ x: 0, y: 0, width: 10, height: 10 });
 
@@ -29,9 +39,18 @@ const open = (p: DockViewPlayground) => p.dock.api.panels.map((x) => x.id).sort(
 const darkDock = () =>
   container.querySelector(".dockview-theme-dark") !== null || container.classList.contains("dockview-theme-dark");
 
+const setWidth = (width: number) =>
+  Object.defineProperty(container, "clientWidth", { value: width, configurable: true });
+
+/** Gives the container a new width and tells whatever watches it. */
+function resizeTo(width: number) {
+  setWidth(width);
+  for (const o of [...observers]) if (o.targets.includes(container)) o.callback([]);
+}
+
 beforeEach(() => {
   container = document.createElement("div");
-  Object.defineProperty(container, "clientWidth", { value: 1000, configurable: true });
+  setWidth(1000);
   Object.defineProperty(container, "clientHeight", { value: 800, configurable: true });
   document.body.appendChild(container);
   localStorage.clear();
@@ -251,6 +270,163 @@ describe("DockViewPlayground", () => {
       expect(marks()).toEqual([]);
       p.render();
       expect(marks()).toEqual([]);
+    });
+  });
+
+  describe("phone layout (#118)", () => {
+    const groupOf = (p: DockViewPlayground, id: string) => p.dock.api.getPanel(id)?.group?.id;
+    const consoleButton = () => container.querySelector<HTMLButtonElement>(".dvp-console-toggle")!;
+    const errorRows = () => [...container.querySelectorAll<HTMLElement>(".dvp-console-output .dvp-console-error")];
+
+    test("puts editor and output in one group with the output in front, and the console in a closed drawer", () => {
+      setWidth(390);
+      const p = make();
+      expect(p.layout).toBe("phone");
+      expect(groupOf(p, "editor")).toBe(groupOf(p, "output"));
+      expect(p.dock.api.activePanel?.id).toBe("output");
+      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom" });
+      expect(p.isConsoleVisible()).toBe(false);
+      expect(consoleButton().style.display).toBe("");
+    });
+
+    test("keeps the desktop layout at 640 px and wider, with no console button", () => {
+      setWidth(640);
+      const p = make();
+      expect(p.layout).toBe("desktop");
+      expect(groupOf(p, "editor")).not.toBe(groupOf(p, "output"));
+      expect(consoleButton().style.display).toBe("none");
+    });
+
+    test("phoneBreakpoint 0 keeps the desktop layout on a phone", () => {
+      setWidth(390);
+      expect(make({ phoneBreakpoint: 0 }).layout).toBe("desktop");
+    });
+
+    test("a parse error opens the console drawer", () => {
+      setWidth(390);
+      const p = make({ initialSource: "Sw: s ) r" });
+      p.render();
+      expect(p.isConsoleVisible()).toBe(true);
+      expect(consoleButton().textContent).toBe("Console · 1 error");
+    });
+
+    test("a clean parse leaves the drawer closed", () => {
+      setWidth(390);
+      const p = make();
+      p.render();
+      expect(p.isConsoleVisible()).toBe(false);
+      expect(consoleButton().textContent).toBe("Console");
+    });
+
+    test("waits while the reader types, and opens when the output comes to the front", () => {
+      setWidth(390);
+      const p = make({ initialSource: "Sw: s ) r" });
+      p.dock.show("editor");
+      p.editor!.editorElement.focus();
+      p.render();
+      expect(p.isConsoleVisible()).toBe(false);
+      p.dock.show("output");
+      expect(p.isConsoleVisible()).toBe(true);
+    });
+
+    test("a parse error in the desktop layout leaves a hidden console hidden", () => {
+      const p = make({ initialSource: "Sw: s ) r" });
+      p.hideConsole();
+      p.render();
+      expect(p.isConsoleVisible()).toBe(false);
+    });
+
+    test("clicking an error closes the drawer and shows the editor with the error selected", () => {
+      setWidth(390);
+      const p = make({ initialSource: "Sw: s ) r" });
+      p.render();
+      errorRows()[0].click();
+      expect(p.isConsoleVisible()).toBe(false);
+      expect(p.dock.api.activePanel?.id).toBe("editor");
+      const ed = p.editor!.editorElement;
+      expect([ed.selectionStart, ed.selectionEnd]).toEqual([6, 7]);
+    });
+
+    test("the console keeps its column layout in the drawer, so the log scrolls inside it", () => {
+      setWidth(390);
+      const p = make();
+      p.showConsole();
+      expect(container.querySelector<HTMLElement>(".dvp-console-panel")!.style.display).toBe("flex");
+    });
+
+    test("the console button opens and closes the drawer", () => {
+      setWidth(390);
+      const p = make();
+      consoleButton().click();
+      expect(p.isConsoleVisible()).toBe(true);
+      p.hideConsole();
+      expect(p.isConsoleVisible()).toBe(false);
+      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom" });
+    });
+
+    test("saves the phone layout under its own key, leaving the desktop save alone", async () => {
+      const desktop = make();
+      desktop.hideConsole();
+      await settle();
+      desktop.destroy();
+      made.splice(0);
+      const desktopSave = localStorage.getItem(`${KEY}-v1`);
+      expect(desktopSave).not.toBeNull();
+
+      setWidth(390);
+      const phone = make();
+      phone.dock.show("editor");
+      await settle();
+      phone.destroy();
+      made.splice(0);
+      expect(localStorage.getItem(`${KEY}-phone-v1`)).not.toBeNull();
+      expect(localStorage.getItem(`${KEY}-v1`)).toBe(desktopSave);
+
+      setWidth(1000);
+      expect(open(make())).toEqual(["editor", "output"]);
+    });
+
+    test("switches layouts when the container is resized across the breakpoint", () => {
+      const changes: string[] = [];
+      const p = make({ onLayoutChange: (layout, dock) => changes.push(`${layout}:${dock === p.dock}`) });
+      const desktopDock = p.dock;
+      p.source = "Sw: P D N S.";
+
+      resizeTo(390);
+      expect(p.layout).toBe("phone");
+      expect(p.dock).not.toBe(desktopDock);
+      expect(groupOf(p, "editor")).toBe(groupOf(p, "output"));
+      expect(container.contains(p.editor!.outputElement)).toBe(true);
+
+      resizeTo(1000);
+      expect(p.layout).toBe("desktop");
+      expect(open(p)).toEqual(["console", "editor", "output"]);
+      expect(p.source).toBe("Sw: P D N S.");
+      expect(changes).toEqual(["phone:true", "desktop:true"]);
+    });
+
+    test("a hidden container keeps the phone layout", () => {
+      setWidth(390);
+      const p = make();
+      resizeTo(0);
+      expect(p.layout).toBe("phone");
+    });
+
+    test("a resize that stays on one side of the breakpoint keeps the dock", () => {
+      const p = make();
+      const dock = p.dock;
+      resizeTo(800);
+      expect(p.dock).toBe(dock);
+    });
+  });
+
+  describe("reflow", () => {
+    test("is on by default, so the output fits its panel at every width", () => {
+      expect(make().editor!.config.reflow).toBe(true);
+    });
+
+    test("editorConfig can turn it off", () => {
+      expect(make({ editorConfig: { reflow: false } }).editor!.config.reflow).toBe(false);
     });
   });
 });
