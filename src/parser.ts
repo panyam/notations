@@ -362,8 +362,9 @@ export class BlockCommand extends Command {
       cmd.applyToBlock(block);
     }
 
-    // Add the block to the notation
+    // Add the block to the notation, as applyToBlock does
     notation.addBlockItem(block);
+    notation.resetLine();
   }
 
   applyToBlock(container: Block): void {
@@ -375,8 +376,10 @@ export class BlockCommand extends Command {
       cmd.applyToBlock(block);
     }
 
-    // Add the block to the container
+    // Add the block to the container.  Notes after the block start a new line rather than
+    // joining the line before it.
     container.addBlockItem(block);
+    container.resetLine();
   }
 }
 
@@ -726,6 +729,7 @@ export class Parser {
         errors.push(new G.ParseError(`${cmd.name}: ${e?.message ?? e}`, "CommandFailed", cmd.name));
       }
     }
+    for (const notice of notation.notices) errors.push(new G.ParseError(notice, "IgnoredCommand", null));
     return [notation, errors];
   }
 
@@ -741,9 +745,13 @@ export class Parser {
     const commands: Command[] = [];
     const data = this.metadata;
     if (!data || typeof data !== "object") return commands;
-    for (const key of Object.keys(data)) {
+    // A cycle clears the breaks (#121), so the cycle goes first whatever order the keys are in.
+    const order = Object.keys(FRONT_MATTER_COMMANDS).map((k) => FRONT_MATTER_COMMANDS[k]);
+    const rank = (key: string) => order.indexOf(FRONT_MATTER_COMMANDS[key.toLowerCase()]);
+    const keys = Object.keys(data).filter((key) => rank(key) >= 0);
+    keys.sort((a, b) => rank(a) - rank(b));
+    for (const key of keys) {
       const name = FRONT_MATTER_COMMANDS[key.toLowerCase()];
-      if (!name) continue;
       const values = name === "breaks" && Array.isArray(data[key]) ? data[key] : [data[key]];
       const params: CmdParam[] = values.map((value: any) => ({ key: null, value }));
       try {
