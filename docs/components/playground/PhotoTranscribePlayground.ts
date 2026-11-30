@@ -19,12 +19,14 @@ import "../../../styles/NotationView.scss";
 import { createMarkdownParser } from "../NotationViewer";
 import {
   addEntry,
+  addSectionEntries,
   autoInserts,
   dropPage,
   Entry,
   entryDoubts,
   entryFacts,
   fromLegacyPhotos,
+  hasDefaultName,
   moveEntry,
   normalizeEntry,
   setResolved,
@@ -40,6 +42,8 @@ import { CropRect, normalizeCrop, prepareImage, PreparedImage } from "../photo/i
 import { isPdf, PDF_PAGE_WARN, pdfToImages } from "../photo/pdfPages";
 import { PhotoStore, StoredPage } from "../photo/photoStore";
 import { formatCost } from "../photo/pricing";
+import { findSections } from "../photo/layout";
+import { analyzePage, edgeInk, Edge, FittedSection, fitSections, PageLayout, snapCrop } from "../photo/rows";
 import {
   DEFAULT_MODEL,
   StreamProgress,
@@ -115,6 +119,12 @@ function $(id: string): HTMLElement {
   return el;
 }
 
+/** "top edge", "top and left edges", "top, left and right edges". */
+function listEdges(edges: Edge[]): string {
+  const names = edges.length > 1 ? `${edges.slice(0, -1).join(", ")} and ${edges[edges.length - 1]}` : edges[0];
+  return `${names} ${edges.length === 1 ? "edge" : "edges"}`;
+}
+
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
@@ -157,6 +167,21 @@ export class PhotoTranscribePlayground {
   private cropPage = $("pt-crop-page") as HTMLSelectElement;
   private cropTarget: RegionTarget | null = null;
   private cropRect: CropRect | null = null;
+  private cropHelp = $("pt-crop-help");
+  private cropFind = $("pt-crop-find") as HTMLButtonElement;
+  private cropAddAll = $("pt-crop-add-all") as HTMLButtonElement;
+  private cropFindMsg = $("pt-crop-find-msg");
+  private cropSuggestionsEl = $("pt-crop-suggestions");
+  /** The rows found on the page the region dialog shows, for snapping and cut warnings (#116). */
+  private cropLayout: PageLayout | null = null;
+  /** The page image the dialog shows, as sent to the layout model. */
+  private cropPrepared: PreparedImage | null = null;
+  /** What the help line says before any warning. */
+  private cropHelpText = "";
+  /** The name of the suggested section picked in the dialog, given to an entry still called "Section N". */
+  private cropName: string | null = null;
+  /** Suggested sections by page, rotation and enhancement, so reopening the dialog costs nothing. */
+  private sectionSuggestions = new Map<string, FittedSection[]>();
   private doubtsEl = $("pt-doubts");
   private doubtsEntrySelect = $("pt-doubts-entry") as HTMLSelectElement;
   private doubtsCount = $("pt-doubts-count");
@@ -480,6 +505,7 @@ export class PhotoTranscribePlayground {
       };
     };
     stage.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest(".pt-crop-suggestion")) return;
       e.preventDefault();
       stage.setPointerCapture(e.pointerId);
       start = at(e);
@@ -495,9 +521,28 @@ export class PhotoTranscribePlayground {
         h: Math.abs(p.y - start.y),
       });
     });
-    const end = () => (start = null);
+    const end = () => {
+      if (!start) return;
+      start = null;
+      // A drawn box keeps every row it touches whole.
+      if (this.cropRect && this.cropLayout && normalizeCrop(this.cropRect)) {
+        this.setCropRect(snapCrop(this.cropRect, this.cropLayout));
+      }
+      this.cropName = null;
+      this.showCropCuts();
+    };
     stage.addEventListener("pointerup", end);
     stage.addEventListener("pointercancel", end);
+    this.cropSuggestionsEl.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest(".pt-crop-suggestion") as HTMLElement | null;
+      const pick = btn && this.currentSuggestions()?.[Number(btn.dataset.index)];
+      if (!pick) return;
+      this.setCropRect(pick.crop);
+      this.cropName = pick.name;
+      this.showCropCuts();
+    });
+    this.cropFind.addEventListener("click", () => this.findCropSections());
+    this.cropAddAll.addEventListener("click", () => this.addAllSections());
 
     this.cropPage.addEventListener("change", () => {
       if (!this.cropTarget) return;
@@ -518,6 +563,9 @@ export class PhotoTranscribePlayground {
       if (this.cropImg.src) URL.revokeObjectURL(this.cropImg.src);
       this.cropImg.removeAttribute("src");
       this.cropTarget = null;
+      this.cropLayout = null;
+      this.cropPrepared = null;
+      this.cropName = null;
     });
   }
 
@@ -567,18 +615,143 @@ export class PhotoTranscribePlayground {
     const page = this.pages.find((p) => p.id === target?.pageId);
     if (!target || !page) return;
     const entry = this.entries.find((e) => e.id === target.entryId);
-    $("pt-crop-help").textContent =
+    this.cropHelpText =
       `Drag a box around the part of ${this.pageLabel(page.id).toLowerCase()} that holds ` +
       `"${entry?.name ?? "this part"}": one section, or a few rows. Include its heading if it has one.`;
+    this.showCropHelp(this.cropHelpText);
+    this.cropLayout = null;
+    this.cropSuggestionsEl.innerHTML = "";
     const whole = await prepareImage(page.file, {
       name: page.name,
       rotation: page.rotation,
       enhance: this.enhanceBox.checked,
       maxEdge: 1600,
     });
+    if (this.cropTarget !== target) return;
     if (this.cropImg.src) URL.revokeObjectURL(this.cropImg.src);
     this.cropImg.src = whole.previewUrl;
+    this.cropPrepared = whole;
     this.setCropRect(crop);
+    await this.cropImg.decode().catch(() => undefined);
+    if (this.cropTarget !== target) return;
+    this.cropLayout = this.layoutOf(this.cropImg);
+    this.renderSuggestions();
+    this.showCropCuts();
+  }
+
+  /** Finds the rows on an image the dialog shows. */
+  private layoutOf(img: HTMLImageElement): PageLayout | null {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx || canvas.width === 0) return null;
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return analyzePage(pixels.data, canvas.width, canvas.height);
+  }
+
+  private showCropHelp(text: string, warn = false): void {
+    this.cropHelp.textContent = text;
+    this.cropHelp.classList.toggle("pt-crop-warn", warn);
+  }
+
+  /** Warns when writing crosses an edge of the box, since that part would be cut off. */
+  private showCropCuts(): void {
+    const crop = normalizeCrop(this.cropRect);
+    const cuts = crop && this.cropLayout ? edgeInk(crop, this.cropLayout) : [];
+    if (cuts.length === 0) {
+      this.showCropHelp(this.cropName ? `Section "${this.cropName}". ${this.cropHelpText}` : this.cropHelpText);
+      return;
+    }
+    this.showCropHelp(
+      `Writing crosses the ${listEdges(cuts)} of the box, so part of it may be cut off. Drag the box again to take it in.`,
+      true,
+    );
+  }
+
+  /** The key suggestions are kept under: the page as the dialog shows it. */
+  private suggestionKey(): string | null {
+    const page = this.pages.find((p) => p.id === this.cropTarget?.pageId);
+    return page ? `${page.id}:${page.rotation}:${this.enhanceBox.checked}` : null;
+  }
+
+  private currentSuggestions(): FittedSection[] | null {
+    const key = this.suggestionKey();
+    return key ? (this.sectionSuggestions.get(key) ?? null) : null;
+  }
+
+  /** Draws the suggested sections over the page, each one a button that picks it. */
+  private renderSuggestions(): void {
+    const list = this.currentSuggestions();
+    this.cropSuggestionsEl.innerHTML = (list ?? [])
+      .map(
+        (s, i) =>
+          `<button type="button" class="pt-crop-suggestion" data-index="${i}" ` +
+          `style="left:${s.crop.x * 100}%;top:${s.crop.y * 100}%;width:${s.crop.w * 100}%;height:${s.crop.h * 100}%" ` +
+          `title="${escapeHtml(s.name)}${s.cut.length ? ` (writing crosses the ${listEdges(s.cut)})` : ""}">` +
+          `<span>${escapeHtml(s.name)}</span></button>`,
+      )
+      .join("");
+    // Adding every section makes new entries, so it's only offered when adding a region.
+    this.cropAddAll.hidden = !list?.length || this.cropTarget?.regionIndex != null;
+    this.cropFind.textContent = list ? "Find sections again" : "Find sections";
+  }
+
+  /** Asks the layout model where the sections are on the page the dialog shows (#116). */
+  private async findCropSections(): Promise<void> {
+    const target = this.cropTarget;
+    const key = this.suggestionKey();
+    const prepared = this.cropPrepared;
+    const layout = this.cropLayout;
+    if (!target || !key || !prepared || !layout) return;
+    const apiKey = this.keyInput.value.trim();
+    if (!apiKey) {
+      this.cropFindMsg.textContent = "Enter your Anthropic API key first. Finding sections uses it.";
+      return;
+    }
+    const { default: Anthropic } = await import(/* webpackChunkName: "anthropic-sdk" */ "@anthropic-ai/sdk");
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+    this.cropFind.disabled = true;
+    this.cropFindMsg.textContent = "Reading the page...";
+    try {
+      const result = await findSections(client, { data: prepared.data, mediaType: prepared.mediaType });
+      const fitted = fitSections(result.sections, layout);
+      this.sectionSuggestions.set(key, fitted);
+      const cost = formatCost(result.costUsd);
+      this.cropFindMsg.textContent = fitted.length
+        ? `${fitted.length} section(s) found (${cost}). Click one to use it.`
+        : `No sections found (${cost}). Drag a box instead.`;
+      this.playground.log(`Found ${fitted.length} section(s) on the page with ${result.model} (${cost}).`, "info");
+      if (this.cropTarget === target) this.renderSuggestions();
+    } catch (e: any) {
+      this.cropFindMsg.textContent = this.handleError(e, Anthropic);
+    } finally {
+      this.cropFind.disabled = false;
+    }
+  }
+
+  /** Makes one transcription per suggested section, starting with the entry the dialog is for. */
+  private addAllSections(): void {
+    const target = this.cropTarget;
+    const list = this.currentSuggestions();
+    if (!target || !list?.length) return;
+    const before = this.entries.length;
+    this.entries = addSectionEntries(
+      this.entries,
+      target.entryId,
+      target.pageId,
+      list.map(({ name, crop }) => ({ name, crop })),
+      newId,
+    );
+    this.closeCrop();
+    this.saveEntries();
+    this.renderEntries();
+    const added = this.entries.length - before;
+    this.setStatus(
+      `Added ${added} transcription(s) from the page's sections. Check each one's talam and ragam, then transcribe.`,
+      "ok",
+    );
   }
 
   private closeCrop(): void {
@@ -587,6 +760,7 @@ export class PhotoTranscribePlayground {
 
   private applyRegion(crop: CropRect | null): void {
     const target = this.cropTarget;
+    const name = crop ? this.cropName : null;
     this.closeCrop();
     if (!target) return;
     this.entries = this.entries.map((e) => {
@@ -595,7 +769,7 @@ export class PhotoTranscribePlayground {
       const regions = e.regions.slice();
       if (target.regionIndex == null) regions.push(region);
       else regions[target.regionIndex] = region;
-      return { ...e, regions };
+      return { ...e, regions, name: name && hasDefaultName(e) ? name : e.name };
     });
     this.saveEntries();
     this.renderEntries();

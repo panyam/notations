@@ -100,8 +100,14 @@ bodyClass: "playground-page"
             <select id="pt-crop-page" class="pt-input"></select>
         </label>
         <p id="pt-crop-help" class="pt-crop-help">Drag a box around the part to transcribe.</p>
+        <div class="pt-crop-suggest">
+            <button id="pt-crop-find" class="btn" type="button">Find sections</button>
+            <button id="pt-crop-add-all" class="btn" type="button" hidden>Add every section</button>
+            <span id="pt-crop-find-msg" class="pt-crop-find-msg">Sonnet 5.5 marks each section, for about $0.01 a page.</span>
+        </div>
         <div id="pt-crop-stage" class="pt-crop-stage">
             <img id="pt-crop-img" alt="Photo to crop" draggable="false">
+            <div id="pt-crop-suggestions"></div>
             <div id="pt-crop-box" class="pt-crop-box"></div>
         </div>
         <div class="pt-crop-actions">
@@ -239,6 +245,19 @@ bodyClass: "playground-page"
     box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); pointer-events: none;
 }
 .pt-crop-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; flex-wrap: wrap; }
+.pt-crop-warn { color: var(--pt-error); }
+.pt-crop-suggest { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0 0 0.5rem; }
+.pt-crop-find-msg { font-size: 0.8rem; color: var(--pt-muted); }
+.pt-crop-suggestion {
+    position: absolute; border: 2px dashed var(--pt-accent); background: transparent; padding: 0;
+    cursor: pointer; line-height: 1.2;
+}
+.pt-crop-suggestion:hover, .pt-crop-suggestion:focus-visible { background: rgba(255, 255, 255, 0.15); outline: 2px solid var(--pt-accent); }
+.pt-crop-suggestion span {
+    /* Top right, since a handwritten heading usually starts at the left. */
+    position: absolute; top: 0; right: 0; padding: 0.1rem 0.35rem; font-size: 0.75rem;
+    background: var(--pt-accent); color: #fff;
+}
 .pt-thumb-actions button:disabled { opacity: 0.35; cursor: default; }
 
 .pt-input {

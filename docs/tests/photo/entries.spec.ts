@@ -1,5 +1,6 @@
 import {
   addEntry,
+  addSectionEntries,
   autoInserts,
   dropPage,
   Entry,
@@ -49,6 +50,57 @@ describe("addEntry", () => {
   test("copies talam and speed from the entry above, but not the ragam", () => {
     const list = [entry({ cycle: "|3|2|2|", notesPerBeat: 3, ragams: "Kalyani" })];
     expect(addEntry(list, newId)[1]).toMatchObject({ cycle: "|3|2|2|", notesPerBeat: 3, ragams: "" });
+  });
+});
+
+describe("addSectionEntries", () => {
+  const box = (y: number) => ({ x: 0, y, w: 1, h: 0.1 });
+  const sections = [
+    { name: "Pallavi - Kedaram", crop: box(0.05) },
+    { name: "Anupallavi - Shankarabharanam", crop: box(0.25) },
+    { name: "Begada", crop: box(0.6) },
+  ];
+
+  test("fills the empty entry with the first section and adds the rest after it, with its talam", () => {
+    const first = entry({ cycle: "|4|2|2|", notesPerBeat: 4 });
+    const last = entry({ name: "Charanam" });
+    const out = addSectionEntries([first, last], first.id, "p1", sections, newId);
+    expect(out.map((e) => e.name)).toEqual([
+      "Pallavi - Kedaram",
+      "Anupallavi - Shankarabharanam",
+      "Begada",
+      "Charanam",
+    ]);
+    expect(out[0].id).toBe(first.id);
+    expect(out[0].regions).toEqual([{ pageId: "p1", crop: box(0.05) }]);
+    expect(out[2]).toMatchObject({
+      cycle: "|4|2|2|",
+      notesPerBeat: 4,
+      ragams: "",
+      regions: [{ pageId: "p1", crop: box(0.6) }],
+    });
+  });
+
+  test("keeps a name the user gave, and leaves an entry with a region alone", () => {
+    const named = entry({ name: "Opening" });
+    expect(addSectionEntries([named], named.id, "p1", sections, newId)[0].name).toBe("Opening");
+    const busy = entry({ regions: [{ pageId: "p2", crop: null }] });
+    const out = addSectionEntries([busy], busy.id, "p1", sections, newId);
+    expect(out[0]).toBe(busy);
+    expect(out.map((e) => e.name)).toEqual([
+      "Section 1",
+      "Pallavi - Kedaram",
+      "Anupallavi - Shankarabharanam",
+      "Begada",
+    ]);
+  });
+
+  test("skips sections an entry already uses", () => {
+    const done = entry({ name: "Begada", regions: [{ pageId: "p1", crop: box(0.6) }] });
+    const fresh = entry();
+    const out = addSectionEntries([done, fresh], fresh.id, "p1", sections, newId);
+    expect(out.map((e) => e.name)).toEqual(["Begada", "Pallavi - Kedaram", "Anupallavi - Shankarabharanam"]);
+    expect(addSectionEntries(out, out[1].id, "p1", sections, newId)).toBe(out);
   });
 });
 
