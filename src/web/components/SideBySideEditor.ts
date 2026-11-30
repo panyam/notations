@@ -271,6 +271,9 @@ export default class SideBySideEditor {
       for (const type of ["keyup", "click", "select", "focus", "input"]) {
         this.editorElement.addEventListener(type, () => this.syncCursorToOutput());
       }
+      // A browser's own shift-click extends the page's selection on mousedown, and Chromium moves
+      // the editor's selection with it, so the click handler would extend from the wrong place.
+      this.outputElement.addEventListener("mousedown", (e) => e.shiftKey && e.preventDefault());
       this.outputElement.addEventListener("click", (e) => this.syncCursorToEditor(e.target as Element, e.shiftKey));
     }
 

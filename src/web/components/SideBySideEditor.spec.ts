@@ -118,6 +118,17 @@ describe("cursor sync (panyam/notation#294)", () => {
     expect(marked(editor).length).toBe(3);
   });
 
+  test("a shift-mousedown on the output doesn't start the browser's own selection", () => {
+    const editor = new SideBySideEditor({ initialSource: SRC });
+    const down = (shiftKey: boolean) => new MouseEvent("mousedown", { bubbles: true, cancelable: true, shiftKey });
+    const shifted = down(true);
+    atomOf(editor, "M").dispatchEvent(shifted);
+    expect(shifted.defaultPrevented).toBe(true);
+    const plain = down(false);
+    atomOf(editor, "M").dispatchEvent(plain);
+    expect(plain.defaultPrevented).toBe(false);
+  });
+
   test("shift-clicking a note before the selection extends it backwards", () => {
     const editor = new SideBySideEditor({ initialSource: SRC });
     editor.selectSource(SRC.indexOf("G"), SRC.indexOf("G") + 1);
