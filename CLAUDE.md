@@ -54,6 +54,8 @@ with `--no-verify`, because the hook builds code that branch does not have.
   (`"./"`). Details: `src/ARCHITECTURE.md` (#18, #74).
 - Parser errors contract, galore tokenizer priorities and command validation:
   `src/ARCHITECTURE.md`. `load()` never throws; a new command reports bad params as errors.
+- `tsconfig.json` targets es6 with no ES2017 lib, so the build rejects `Object.values` and
+  `Object.entries`. Jest uses es2020 and accepts them, so only the pre-commit build catches it.
 - ts-jest compiles to CommonJS, so code that jest loads cannot use `import.meta`. For an
   asset URL in docs code, import `"file?url"`; webpack emits the file.
 - `DockViewPlayground` is a `createDock` from `@panyam/tsappkit-dock`, which supports dockview-core
@@ -70,6 +72,9 @@ with `--no-verify`, because the hook builds code that branch does not have.
 - The docs server is s3gen (`docs/main.go`, Go 1.26). Change how it serves in s3gen
   (`~/newstack/s3gen/main`), then bump `docs/go.mod`. `Site.Serve` shuts down gracefully on
   SIGINT (v0.1.7), and a build copies `static/` into `dist/docs` (v0.1.8).
+- CI runs `pnpm run library`, which fails on any pinned notation_demos song that reports an
+  error. If a parser change makes a song report one, fix the song in notation_demos first, then
+  `pnpm run library --bump` in the same PR (#121).
 - `pnpm test` checks every docs example: it parses, no swaras run together (`SRG` is one note),
   and a named tala uses its standard cycle (`docs/tests/examples.spec.ts`). `links.spec.ts`
   checks internal links. Musical claims still need a musician (#72).
