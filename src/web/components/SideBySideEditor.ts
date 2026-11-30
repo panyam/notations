@@ -229,6 +229,12 @@ export default class SideBySideEditor {
    * Returns true if the source parsed with no errors, false otherwise.
    */
   render(): boolean {
+    // A render from Cmd+Enter or from code covers the edit typing scheduled one for, so that one
+    // would only repeat this render and log its errors twice.
+    if (this.debounceTimer) {
+      clearTimeout(this.debounceTimer);
+      this.debounceTimer = null;
+    }
     const source = this.editorElement.value;
     const started = performance.now();
 
