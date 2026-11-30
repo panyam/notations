@@ -238,11 +238,13 @@ export function analyzePage(data: Uint8ClampedArray, width: number, height: numb
 
 /**
  * Moves a box's top and bottom off any row they cut, out to the gap above or below that row, so the
- * box keeps every row it touches whole. Only rows that overlap the box horizontally count. The
- * sides stay where they were drawn.
+ * box keeps every row it touches whole. Only rows that overlap the box horizontally count. An edge
+ * that still crosses a stroke too small to be a row, such as a heading's underline, then moves out
+ * past it, by up to 3% of the page. The sides stay where they were drawn. A box that cuts nothing
+ * comes back unchanged.
  */
-export function snapCrop(crop: CropRect, layout: Pick<PageLayout, "width" | "height" | "rows">): CropRect {
-  const { width, height, rows } = layout;
+export function snapCrop(crop: CropRect, layout: Pick<PageLayout, "width" | "height" | "rows" | "mask">): CropRect {
+  const { width, height, rows, mask } = layout;
   const left = crop.x * width;
   const right = (crop.x + crop.w) * width;
   let top = crop.y * height;
@@ -259,6 +261,23 @@ export function snapCrop(crop: CropRect, layout: Pick<PageLayout, "width" | "hei
       bottom = Math.min(height, r.bottom + pad);
       moved = true;
     }
+  }
+  const x0 = Math.max(0, Math.round(left));
+  const x1 = Math.min(width, Math.round(right));
+  const crosses = (inside: number, outside: number) => {
+    let n = 0;
+    for (let x = x0; x < x1; x++) if (mask[inside * width + x] && mask[outside * width + x]) n++;
+    return n >= 3;
+  };
+  const reach = Math.round(height * 0.03);
+  let t = Math.round(top);
+  for (let k = 0; k < reach && t > 0 && crosses(t, t - 1); k++) t--;
+  let bm = Math.round(bottom) - 1;
+  for (let k = 0; k < reach && bm < height - 1 && crosses(bm, bm + 1); k++) bm++;
+  if (t !== Math.round(top) || bm !== Math.round(bottom) - 1) {
+    top = t;
+    bottom = bm + 1;
+    moved = true;
   }
   return moved ? { x: crop.x, y: top / height, w: crop.w, h: (bottom - top) / height } : crop;
 }

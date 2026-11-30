@@ -112,6 +112,15 @@ describe("snapCrop", () => {
     expect(snapCrop(crop, layout)).toEqual(crop);
   });
 
+  test("an edge moves off a stroke too small to be a row, such as an underline", () => {
+    // Three short strokes, too little ink for a row, cross y = 300.
+    const mask = new Uint8Array(W * H);
+    for (const x of [100, 150, 200]) for (let y = 290; y < 306; y++) mask[y * W + x] = 1;
+    const snapped = snapCrop({ x: 0.1, y: 300 / H, w: 0.8, h: 100 / H }, { width: W, height: H, rows: [], mask });
+    expect(Math.round(snapped.y * H)).toBe(290);
+    expect(Math.round((snapped.y + snapped.h) * H)).toBe(400);
+  });
+
   test("a row beside the box doesn't move it", () => {
     const crop = { x: 0.92, y: 110 / H, w: 0.05, h: 20 / H };
     expect(snapCrop(crop, layout)).toEqual(crop);
