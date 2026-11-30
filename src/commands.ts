@@ -125,9 +125,11 @@ export class AddAtoms extends Command {
   applyToBlock(container: Block): void {
     let roleDef = container.currRoleDef;
     if (roleDef == null) {
-      // By default create a role for swaras
-      roleDef = container.newRoleDef("Sw", true);
+      // By default create a role for swaras, and make it current so later notes reuse it
+      container.setCurrRole("Sw");
+      roleDef = container.currRoleDef!;
     }
+    container.unusedBreaks = null;
     // Get or create the current line
     const line = container.currentLine;
     // Set layoutParams from the container's scope (Block or Notation)
@@ -233,8 +235,8 @@ export abstract class LayoutParamCommand extends Command {}
  * For example consider this:
  *
  * \apb(4)
- * \breaks(4)
  * \cycle("|4|2|2|")
+ * \breaks(4)
  * \apb(5)
  * \breaks(3)
  *
@@ -249,9 +251,11 @@ export abstract class LayoutParamCommand extends Command {}
  *
  * \cycle(x)
  * \cycle(|4|2|2)
+ * \breaks(3)
  * \apb(10)
  * \apb(5)
  *
+ * A \cycle clears the breaks, so \breaks(3) has to come after it (#121).
  * Sw: a b c
  *
  * Here again since the LP was set to null, "creating" layout params results in returning
@@ -329,9 +333,8 @@ export class SetBreaks extends LayoutParamCommand {
    */
   applyToBlock(container: Block): void {
     container.localBreaks = this.pattern;
-    if (container instanceof Notation) {
-      container.resetLayoutParams();
-    }
+    container.unusedBreaks = this.pattern;
+    container.resetLayoutParams();
   }
 }
 
@@ -360,13 +363,20 @@ export class SetCycle extends LayoutParamCommand {
 
   /**
    * Applies this command to a block.
-   * Sets the local cycle on the container.
+   * Sets the local cycle on the container and clears its breaks, since breaks belong to the
+   * cycle they were set under (#121). A `\breaks` that no notes used yet is reported.
    */
   applyToBlock(container: Block): void {
-    container.localCycle = this.cycle;
-    if (container instanceof Notation) {
-      container.resetLayoutParams();
+    if (container.unusedBreaks !== null) {
+      container.report(
+        `\\breaks(${container.unusedBreaks.join(", ")}) has no effect: the \\cycle after it resets breaks. ` +
+          "Move it below the \\cycle.",
+      );
+      container.unusedBreaks = null;
     }
+    container.localCycle = this.cycle;
+    container.localBreaks = null;
+    container.resetLayoutParams();
   }
 }
 
@@ -397,9 +407,7 @@ export class SetBeatDuration extends LayoutParamCommand {
    */
   applyToBlock(container: Block): void {
     container.localAtomsPerBeat = this.beatDuration;
-    if (container instanceof Notation) {
-      container.resetLayoutParams();
-    }
+    container.resetLayoutParams();
   }
 }
 

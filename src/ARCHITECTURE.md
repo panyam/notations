@@ -178,6 +178,10 @@ get cycle(): Cycle | null {
 }
 ```
 
+Breaks are the exception. They belong to the cycle they were set under, so the `breaks` walk
+stops at the nearest block that sets a cycle, and `\cycle` clears the local breaks (#121).
+Front matter applies `cycle` before `breaks` whatever the key order.
+
 This enables:
 1. Block-scoped overrides
 2. Lazy resolution (projectional editing friendly)

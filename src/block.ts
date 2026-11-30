@@ -99,6 +99,8 @@ export class Block extends Entity {
   localCycle: TSU.Nullable<Cycle> = null;
   localAtomsPerBeat: TSU.Nullable<number> = null;
   localBreaks: TSU.Nullable<number[]> = null;
+  /** The breaks a `\breaks` set here before any notes followed it, or null once notes do. */
+  unusedBreaks: TSU.Nullable<number[]> = null;
   readonly localRoles = new Map<string, RoleDef>();
 
   // Store parent reference (Block or null for root)
@@ -193,14 +195,31 @@ export class Block extends Entity {
 
   /**
    * Gets the effective line breaks by walking up the tree.
-   * Defaults to empty array if not set anywhere.
+   *
+   * Breaks belong to the cycle they were set under, so the walk stops at the nearest block that
+   * sets a cycle (#121). An empty array means one line per cycle.
    */
   get breaks(): number[] {
     if (this.localBreaks !== null) {
       return this.localBreaks;
     }
+    if (this.localCycle !== null) {
+      return [];
+    }
     return this.parentBlock?.breaks ?? [];
   }
+
+  /**
+   * Records a problem found while applying commands, on the root block. `load()` returns these
+   * with its parse errors.
+   */
+  report(message: string): void {
+    if (this.parentBlock) this.parentBlock.report(message);
+    else this.notices.push(message);
+  }
+
+  /** Problems that `report` recorded on this block, when it is the root. */
+  readonly notices: string[] = [];
 
   // ============================================
   // Layout parameters management

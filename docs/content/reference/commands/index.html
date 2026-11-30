@@ -34,7 +34,8 @@ Sw: s , r m p , d p m p d p</code></pre>
     same values as <code>\cycle(...)</code>, <code>\beatDuration(...)</code> and
     <code>\breaks(...)</code>. <code>breaks</code> takes one number or a list, such as
     <code>[8, 8]</code>. The keys match in any case.</li>
-  <li>They apply before the body, so a command in the body still overrides them.</li>
+  <li>They apply before the body, so a command in the body still overrides them. The keys can
+    come in any order. A <code>\cycle</code> in the body clears the front matter's breaks.</li>
   <li>For a part of the song with a different tala or speed, wrap it in a block:
     <code>\section("Charanam") { \beatDuration(4) ... }</code>. The change ends with the block.</li>
   <li>A value the command would reject shows as a parse error naming the key.</li>
@@ -197,6 +198,12 @@ Perc: ta ki ta ta ta ki ta ta
 <ul>
   <li>List of integers representing where to break lines</li>
 </ul>
+
+<p>Breaks belong to the cycle they were set under. A <code>\cycle</code> clears them, so the
+lines go back to one cycle per line. Put <code>\breaks</code> after the <code>\cycle</code> it is
+for. A <code>\breaks</code> right before a <code>\cycle</code>, with no notes between them, has no
+effect, and the page reports it. A <code>\cycle(...) { }</code> block starts with no breaks too,
+even when the part around it has some. <code>\beatDuration</code> keeps the breaks.</p>
 
 <h3>Example</h3>
 
