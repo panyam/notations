@@ -9,6 +9,60 @@ Releases before 1.1.0 were tagged without notes and are not back-filled here.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-11-30
+
+Details and migration: [docs/releases/v2.3.0.md](docs/releases/v2.3.0.md).
+
+### Added
+
+- `errorLocation(error, source)` and `errorMessage(error)` turn any `load()` error into a 1-based
+  line and column and a short message. The playground console shows each error as a button that
+  selects its text (PR 128).
+- `errorHint(error, source)` adds one sentence to an error: the bracket still open or never
+  closed, or the closest command name. `DockViewPlayground` shows it and underlines each error in
+  the editor. `COMMANDS` lists the command names (PR 130).
+- `SideBySideEditor.selectSource(start, end)` and `atomsIn(block, start, end)`. A selection marks
+  every note it covers, and a shift-click on a rendered note extends the selection (PR 135).
+- `DockViewPlayground` has a phone layout for containers narrower than `phoneBreakpoint` (640 px
+  by default). Editor and output become tabs with the output in front. The console moves into a
+  bottom drawer, which a parse error opens unless the reader is typing in the editor. A Console
+  button opens it too. A resize across the breakpoint switches layouts, and the phone layout saves
+  under `${storageKey}-phone-v${layoutVersion}`. `playground.layout` says which layout is showing,
+  and `onLayoutChange(layout, dock)` reports a switch (#118).
+- `DockViewPlayground` takes `phonePanels`: page elements that move into a drawer or a tab in the
+  phone layout and go back to their place in the desktop layout. A drawer panel gets a button
+  beside Console. `phoneQuery` picks the layout by a media query instead of the container's
+  width, and `drawerHost` lays drawers over a larger element. `showPanel(id)`, `hidePanel(id)` and
+  `isPanelVisible(id)` work on any panel (#119).
+- The photo transcriber on the docs site lists the swaras it could read another way and shows
+  them in a strip above the editor (#114). Its `.sng` is ready for the song library (#115). It
+  works on a phone (#119). Its region picker keeps rows whole, warns when writing crosses an edge,
+  and suggests each section of a page (#116). `pnpm run exercise:86` runs mission 86's exercise
+  (#117).
+
+### Changed
+
+- A `\cycle` clears the `\breaks` set before it, so a new tala starts at one cycle per line, and a
+  `\cycle(...) { }` block starts with none. A `\breaks` right above a `\cycle` now has no effect,
+  and `load()` reports it; move it below the `\cycle`. Front matter applies `cycle` before
+  `breaks` (#121).
+- `DockViewPlayground` turns on `SideBySideEditor`'s `reflow` at every width, so the output breaks
+  rows to fit its panel. `editorConfig: { reflow: false }` turns it off (#118).
+- `DockViewPlayground.dock` is a getter. A switch between the desktop and phone layouts disposes
+  the dock and builds a new one, so read `dock` again after `onLayoutChange` (#118).
+- `Group.splitAt` makes each piece point back to the parsed group, which lists them in
+  `splitPieces`, so a group split across beats stays in cursor sync (PR 135).
+
+### Fixed
+
+- A flat `\cycle`, `\breaks` or `\beatDuration` inside a `{ }` block never took effect, and notes
+  after a block joined the line before it (#121).
+- `SideBySideEditor.render()` left the typing debounce running, so each render ran twice (PR 138).
+
+## [2.2.0] - 2026-11-28
+
+Details: [docs/releases/v2.2.0.md](docs/releases/v2.2.0.md).
+
 ### Added
 
 - Every parsed atom knows where it came from: `atom.sourceRange` is `[start, end)` in the whole
@@ -46,29 +100,10 @@ Releases before 1.1.0 were tagged without notes and are not back-filled here.
   `fitLinesToWidth` for the width inside the view's root, and again when that width changes. It
   returns a function that stops watching. The `/view/` page uses it, and the notation app's viewer
   can too (panyam/notation#360).
-- `DockViewPlayground` has a phone layout for containers narrower than `phoneBreakpoint` (640 px
-  by default). Editor and output become tabs with the output in front. The console moves into a
-  bottom drawer, which a parse error opens unless the reader is typing in the editor. A Console
-  button opens it too. A resize across the breakpoint switches layouts, and the phone layout saves
-  under `${storageKey}-phone-v${layoutVersion}`. `playground.layout` says which layout is showing,
-  and `onLayoutChange(layout, dock)` reports a switch (#118).
-- `DockViewPlayground` takes `phonePanels`: page elements that move into a drawer or a tab in the
-  phone layout and go back to their place in the desktop layout. A drawer panel gets a button
-  beside Console. `phoneQuery` picks the layout by a media query instead of the container's
-  width, and `drawerHost` lays drawers over a larger element. `showPanel(id)`, `hidePanel(id)` and
-  `isPanelVisible(id)` work on any panel (#119).
-- The photo transcriber works on a phone. Below 800 px its steps sit in a left drawer, which opens
-  on a first visit and closes when a result goes into the editor. The doubts become a tab beside
-  the output, and the toolbar's less-used buttons go behind More. `pnpm run exercise:86 --phone`
-  checks it at 390x844 with touch events and a mocked API (#119).
 
 ### Changed
 
 - Requires galore `^1.1.0`, for the source spans on parse tree nodes.
-- `DockViewPlayground` turns on `SideBySideEditor`'s `reflow` at every width, so the output breaks
-  rows to fit its panel. `editorConfig: { reflow: false }` turns it off (#118).
-- `DockViewPlayground.dock` is a getter. A switch between the desktop and phone layouts disposes
-  the dock and builds a new one, so read `dock` again after `onLayoutChange` (#118).
 
 ### Fixed
 
