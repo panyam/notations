@@ -1,3 +1,4 @@
+import { COMMANDS } from "../commands";
 import { load } from "../loader";
 
 const notesIn = (notation: any): string[] => {
@@ -42,5 +43,42 @@ describe("A bad command is a parse error, not an exception", () => {
     expect(String((notation as any).localCycle)).toBe("|10|4|");
     const block = notation.blockItems.find((b: any) => b.blockType == "cycle") as any;
     expect(String(block.localCycle)).toBe("|3|");
+  });
+});
+
+describe("COMMANDS lists every command the parser builds", () => {
+  test.each([
+    ["line", '\\line("a")'],
+    ["role", '\\role("Sw", notes = true)'],
+    ["layout", '\\layout("x")'],
+    ["beatDuration", "\\beatDuration(2)"],
+    ["breaks", "\\breaks(4)"],
+    ["cycle", '\\cycle("|4|")'],
+    ["section", '\\section("Pallavi")'],
+    ["group", "\\group { s r }"],
+    ["repeat", "\\repeat(2) { s r }"],
+  ])("\\%s builds with no error", (name, source) => {
+    const [, , errors] = load(source, { log: false });
+    expect(errors.filter((e: any) => e.type === "InvalidCommand")).toEqual([]);
+    expect(Object.keys(COMMANDS)).toContain(name);
+  });
+
+  test("names exactly the commands above", () => {
+    expect(Object.keys(COMMANDS).sort()).toEqual([
+      "beatDuration",
+      "breaks",
+      "cycle",
+      "group",
+      "layout",
+      "line",
+      "repeat",
+      "role",
+      "section",
+    ]);
+  });
+
+  test("an inherited object key isn't a command", () => {
+    const [, , errors] = load("\\constructor()\n\\toString()", { log: false });
+    expect(errors.map((e: any) => e.type)).toEqual(["InvalidCommand", "InvalidCommand"]);
   });
 });

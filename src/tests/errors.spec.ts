@@ -1,5 +1,5 @@
 import { load } from "../loader";
-import { errorLocation, errorMessage } from "../errors";
+import { errorHint, errorLocation, errorMessage } from "../errors";
 
 function firstError(source: string) {
   const [, , errors] = load(source, { log: false });
@@ -61,5 +61,44 @@ describe("errorMessage", () => {
     expect(errorMessage(firstError("\\nosuch(1)"))).toBe("Invalid command: nosuch");
     expect(errorMessage(new Error("boom"))).toBe("boom");
     expect(errorMessage("boom")).toBe("boom");
+  });
+});
+
+describe("errorHint", () => {
+  const hint = (source: string) => errorHint(firstError(source), source);
+
+  test("says no bracket is open for a stray closer", () => {
+    expect(hint("Sw: s r\n\nSw: p , n ) , S.")).toBe("There's no '(' open for it to close.");
+  });
+
+  test("names the bracket still open when a different one closes", () => {
+    expect(hint("Sw: s r\nSw: [ p n } S.")).toBe("The '[' on line 2 is still open. Close it with ']' first.");
+    expect(hint("\\repeat(2) {\n  s r ]")).toBe("The '{' on line 1 is still open. Close it with '}' first.");
+  });
+
+  test("ignores brackets in strings, comments and > lines", () => {
+    expect(hint('\\line("a [ (")\n// ( [\n/* [ */\n> #### ( Pallavi\nSw: s ] r')).toBe(
+      "There's no '[' open for it to close.",
+    );
+  });
+
+  test("names the bracket never closed when the input ends", () => {
+    expect(hint("Sw: s r\nSw: [ p d")).toBe("The '[' on line 2 is never closed.");
+  });
+
+  test("suggests the closest command for a misspelled one", () => {
+    expect(hint('\\cylce("|4|")\nSw: s r')).toBe("Did you mean \\cycle?");
+    expect(hint('\\Lines("a")')).toBe("Did you mean \\line?");
+  });
+
+  test("lists the commands when no name is close", () => {
+    expect(hint("\\xyzzy(1)")).toBe(
+      "The commands are \\line, \\role, \\layout, \\beatDuration, \\breaks, \\cycle, \\section, \\group and \\repeat.",
+    );
+  });
+
+  test("gives null when it has nothing to add", () => {
+    expect(hint('\\cycle("|4x|")')).toBeNull();
+    expect(errorHint(new Error("boom"), "Sw: s")).toBeNull();
   });
 });

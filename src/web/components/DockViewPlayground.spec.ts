@@ -211,5 +211,46 @@ describe("DockViewPlayground", () => {
       make({ initialSource: "\\nosuch(1)\n\\nothis(2)\nSw: s r" });
       expect(consoleText()).toMatch(/2 errors, parsed 1 line in \d+ ms/);
     });
+
+    test("adds a hint to the error's row", () => {
+      make({ initialSource: "Sw: s r g m\n\nSw: p , n ) , S." });
+      expect(errorRows()[0].textContent).toContain(
+        "Line 3, col 11: Unexpected ')'. There's no '(' open for it to close.",
+      );
+    });
+  });
+
+  describe("error marks in the editor (#129)", () => {
+    const marks = () => [...container.querySelectorAll<HTMLElement>(".dvp-error-marks mark")];
+
+    test("marks each error's text over the editor", () => {
+      make({ initialSource: "Sw: s r g m\n\nSw: p , n ) , S." });
+      expect(marks().map((m) => m.textContent)).toEqual([")"]);
+      expect(marks()[0].title).toBe("Unexpected ')'. There's no '(' open for it to close.");
+    });
+
+    test("keeps the text before a mark in place, so the mark sits on the error", () => {
+      make({ initialSource: "Sw: s r g m\n\nSw: p , n ) , S." });
+      const layer = container.querySelector(".dvp-error-marks")!;
+      expect(layer.textContent!.startsWith("Sw: s r g m\n\nSw: p , n )")).toBe(true);
+      expect(getComputedStyle(layer as HTMLElement).pointerEvents).toBe("none");
+    });
+
+    test("marks an error at the end of the input with one character", () => {
+      make({ initialSource: "Sw: [ s r" });
+      expect(marks().length).toBe(1);
+      expect(marks()[0].textContent).toBe(" ");
+    });
+
+    test("clears the marks when the source is typed in, and leaves none after a clean parse", () => {
+      const p = make({ initialSource: "Sw: s ) r" });
+      expect(marks().length).toBe(1);
+      const ed = p.editor!.editorElement;
+      ed.value = "Sw: s r";
+      ed.dispatchEvent(new Event("input"));
+      expect(marks()).toEqual([]);
+      p.render();
+      expect(marks()).toEqual([]);
+    });
   });
 });
