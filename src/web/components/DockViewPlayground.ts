@@ -20,6 +20,7 @@ import { preparePrint, printNotation } from "../../export/print";
 import { downloadPNG, downloadSVG } from "../../export/svg";
 import { Notation } from "../../notation";
 import { GlobalBeatLayout } from "../../beats";
+import { errorLocation, errorMessage, type ErrorLocation } from "../../errors";
 
 /**
  * Configuration for DockViewPlayground.
@@ -91,14 +92,16 @@ export interface DockViewPlaygroundConfig {
   onSourceChange?: (source: string) => void;
 
   /**
-   * Callback when notation is successfully parsed.
+   * Called after each render, with whatever parsed, even when there were errors. `elapsedMs` covers
+   * the parse, layout and render.
    */
-  onNotationParsed?: (notation: Notation, beatLayout: GlobalBeatLayout) => void;
+  onNotationParsed?: (notation: Notation, beatLayout: GlobalBeatLayout, elapsedMs: number) => void;
 
   /**
-   * Callback when parsing fails.
+   * Called when the source had errors, after the console has logged them. `source` is the text that
+   * was parsed, for `errorLocation` to place each error in.
    */
-  onParseError?: (errors: any[]) => void;
+  onParseError?: (errors: any[], source: string) => void;
 
   /**
    * Function to detect dark mode. If not provided, checks for "dark" class on documentElement.
@@ -134,7 +137,11 @@ interface ConsoleEntry {
   timestamp: Date;
   level: "info" | "error" | "warning";
   message: string;
+  /** Where a parse error is in the source. */
+  location?: ErrorLocation;
 }
+
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 const MONO = '"SF Mono", "Monaco", "Inconsolata", "Fira Code", monospace';
 
@@ -176,6 +183,7 @@ export default class DockViewPlayground {
   private readonly hosts: Record<"editor" | "output" | "console", HTMLElement>;
   private readonly consoleOutput: HTMLElement;
   private consoleEntries: ConsoleEntry[] = [];
+  private errorsInLastParse = 0;
   private printCleanup: (() => void) | null = null;
   private readonly onBeforePrint = () => {
     if (document.querySelector(".notations-print-root")) return; // print() already made the copy
@@ -408,16 +416,20 @@ export default class DockViewPlayground {
         c.onSourceChange?.(source);
         c.editorConfig?.onSourceChange?.(source);
       },
-      onNotationParsed: (notation, beatLayout) => {
-        const lineCount = beatLayout.gridModelsForLine.size;
-        this.log(`Parsed: ${lineCount} line${lineCount !== 1 ? "s" : ""}`, "info");
-        c.onNotationParsed?.(notation, beatLayout);
-        c.editorConfig?.onNotationParsed?.(notation, beatLayout);
+      onNotationParsed: (notation, beatLayout, elapsedMs) => {
+        const parsed = `${plural(beatLayout.gridModelsForLine.size, "line")} in ${Math.round(elapsedMs)} ms`;
+        const errors = this.errorsInLastParse;
+        this.errorsInLastParse = 0;
+        if (errors > 0) this.log(`${plural(errors, "error")}, parsed ${parsed}`, "warning");
+        else this.log(`Parsed ${parsed}`, "info");
+        c.onNotationParsed?.(notation, beatLayout, elapsedMs);
+        c.editorConfig?.onNotationParsed?.(notation, beatLayout, elapsedMs);
       },
-      onParseError: (errors) => {
-        errors.forEach((e) => this.log(`Parse error: ${e.message || e}`, "error"));
-        c.onParseError?.(errors);
-        c.editorConfig?.onParseError?.(errors);
+      onParseError: (errors, source) => {
+        this.errorsInLastParse = errors.length;
+        for (const e of errors) this.logParseError(e, source);
+        c.onParseError?.(errors, source);
+        c.editorConfig?.onParseError?.(errors, source);
       },
       editorClass: c.editorClass,
       outputClass: c.outputClass,
@@ -486,11 +498,46 @@ export default class DockViewPlayground {
     return element;
   }
 
+  /**
+   * Logs a parse error with its line and column, when it has them. Its row is then a button that
+   * selects the error's text in the editor.
+   */
+  private logParseError(error: unknown, source: string): void {
+    const at = errorLocation(error, source);
+    const message = errorMessage(error);
+    const entry: ConsoleEntry = {
+      timestamp: new Date(),
+      level: "error",
+      message: at ? `Line ${at.line}, col ${at.column}: ${message}` : `Parse error: ${message}`,
+      location: at ?? undefined,
+    };
+    this.consoleEntries.push(entry);
+    this.renderConsoleEntry(entry);
+  }
+
+  /** Selects `at` in the editor, focuses it and scrolls the selection into view. */
+  private selectInEditor(at: ErrorLocation): void {
+    const editor = this.sideBySideEditor.editorElement;
+    editor.focus();
+    editor.setSelectionRange(at.offset, at.offset + at.length);
+    const lineHeight = parseFloat(getComputedStyle(editor).lineHeight) || 20;
+    editor.scrollTop = Math.max(0, (at.line - 3) * lineHeight);
+  }
+
   private renderConsoleEntry(entry: ConsoleEntry): void {
-    const line = document.createElement("div");
+    const at = entry.location;
+    const line = document.createElement(at ? "button" : "div");
     line.style.cssText = "padding: 0.125rem 0; border-bottom: 1px solid var(--dv-separator-border, rgba(0,0,0,0.1));";
-    if (entry.level === "error") line.style.color = "#f44336";
-    else if (entry.level === "warning") line.style.color = "#ff9800";
+    if (at) {
+      line.style.cssText +=
+        "display: block; width: 100%; text-align: left; background: none; border-width: 0 0 1px; font: inherit; cursor: pointer;";
+      line.title = `Go to line ${at.line}`;
+      line.addEventListener("click", () => this.selectInEditor(at));
+    }
+    if (entry.level === "error") {
+      line.style.color = "#f44336";
+      line.classList.add("dvp-console-error");
+    } else if (entry.level === "warning") line.style.color = "#ff9800";
     line.textContent = `[${entry.timestamp.toLocaleTimeString()}] ${entry.message}`;
     this.consoleOutput.appendChild(line);
     this.consoleOutput.scrollTop = this.consoleOutput.scrollHeight;

@@ -174,4 +174,42 @@ describe("DockViewPlayground", () => {
       expect(printRoot()).toBeNull();
     });
   });
+
+  describe("parse errors in the console (#152 in panyam/notation)", () => {
+    const consoleText = () => container.querySelector(".dvp-console-output")!.textContent ?? "";
+    const errorRows = () => [...container.querySelectorAll<HTMLElement>(".dvp-console-output .dvp-console-error")];
+
+    test("names each error's line and column, in words a teacher reads", () => {
+      make({ initialSource: "Sw: s r g m\n\nSw: p , n ) , S." });
+      expect(errorRows().map((r) => r.textContent)).toEqual([
+        expect.stringContaining("Line 3, col 11: Unexpected ')'"),
+      ]);
+    });
+
+    test("selects the error's text in the editor when its row is clicked", () => {
+      const p = make({ initialSource: "Sw: s r g m\n\nSw: p , n ) , S." });
+      const row = errorRows()[0];
+      expect(row.tagName).toBe("BUTTON");
+      row.click();
+      const ed = p.editor!.editorElement;
+      expect([ed.selectionStart, ed.selectionEnd]).toEqual([23, 24]);
+      expect(document.activeElement).toBe(ed);
+    });
+
+    test("places an unknown command by its name", () => {
+      make({ initialSource: "\\nosuch(1)" });
+      expect(errorRows()[0].textContent).toContain("Line 1, col 1: Invalid command: nosuch");
+    });
+
+    test("sums up a clean parse with its line count and time", () => {
+      make({ initialSource: '\\line("a")\nSw: S R G M\n\\line("b")\nSw: P D N S.' });
+      expect(consoleText()).toMatch(/Parsed 2 lines in \d+ ms/);
+      expect(errorRows()).toEqual([]);
+    });
+
+    test("sums up a parse with errors by its error count", () => {
+      make({ initialSource: "\\nosuch(1)\n\\nothis(2)\nSw: s r" });
+      expect(consoleText()).toMatch(/2 errors, parsed 1 line in \d+ ms/);
+    });
+  });
 });

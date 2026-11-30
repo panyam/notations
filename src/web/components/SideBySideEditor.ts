@@ -46,14 +46,16 @@ export interface SideBySideEditorConfig {
   onSourceChange?: (source: string) => void;
 
   /**
-   * Callback when notation is successfully parsed.
+   * Called after each render, with whatever parsed, even when there were errors. `elapsedMs` covers
+   * the parse, layout and render.
    */
-  onNotationParsed?: (notation: Notation, beatLayout: GlobalBeatLayout) => void;
+  onNotationParsed?: (notation: Notation, beatLayout: GlobalBeatLayout, elapsedMs: number) => void;
 
   /**
-   * Callback when parsing fails.
+   * Called before `onNotationParsed` when the source had errors. `source` is the text that was
+   * parsed, for `errorLocation` to place each error in.
    */
-  onParseError?: (errors: any[]) => void;
+  onParseError?: (errors: any[], source: string) => void;
 
   /**
    * Optional shared GridLayoutGroup for column alignment.
@@ -227,11 +229,12 @@ export default class SideBySideEditor {
    */
   render(): boolean {
     const source = this.editorElement.value;
+    const started = performance.now();
 
     this.notationView.clear();
     const [notation, beatLayout, errors] = load(source, { log: false });
     if (errors.length > 0) {
-      this.config.onParseError?.(errors);
+      this.config.onParseError?.(errors, source);
     }
 
     this.notation = notation;
@@ -240,7 +243,7 @@ export default class SideBySideEditor {
     this.notationView.renderNotation(notation, beatLayout);
     this.reflowToWidth();
     this.syncCursorToOutput();
-    this.config.onNotationParsed?.(notation, beatLayout);
+    this.config.onNotationParsed?.(notation, beatLayout, performance.now() - started);
 
     return errors.length === 0;
   }
