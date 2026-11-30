@@ -6,9 +6,9 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 ## At a glance
 
 - master — mission #86 at 4/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
-- #86's exercise last ran 2026-11-30 at 56756a5 (after PR 132). 3 PRs merged since: #135, #138 and #136 (#119, the transcriber on a phone), so re-run it before picking the next ticket.
+- #86's exercise last ran 2026-11-30 at 9b3dbcb: steps 1, 2 (real API, Kedaram, $0.18, 78 s, 10 doubts) and 4 work on desktop; the phone run passes. Steps 3 and 5 not run.
 - #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
-- This run: PR 136 (#119) merged; deleted the merged remote branches.
+- This run: PR 136 (#119) merged; deleted the merged remote branches; re-ran #86's exercise.
 
 ## Across threads
 
