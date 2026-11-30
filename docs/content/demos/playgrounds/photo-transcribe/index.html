@@ -115,14 +115,20 @@ bodyClass: "playground-page"
         <div class="pt-toolbar">
             <span class="pt-muted">Proofread against the photo and edit here.</span>
             <span class="pt-toolbar-buttons">
-                <button id="pt-clear" class="btn btn-sm" type="button" title="Empty the editor to start a new song">Clear</button>
-                <button id="pt-forget" class="btn btn-sm" type="button" title="Remove all pages and transcriptions from this page and from this browser">Forget files</button>
                 <button id="pt-copy" class="btn btn-sm" type="button">Copy</button>
                 <button id="pt-download" class="btn btn-sm" type="button">Download .sng</button>
-                <button id="pt-export-svg" class="btn btn-sm" type="button" title="Save the notation as an SVG image">SVG</button>
-                <button id="pt-export-png" class="btn btn-sm" type="button" title="Save the notation as a PNG image">PNG</button>
-                <button id="pt-print" class="btn btn-sm" type="button" title="Print the notation, or save it as a PDF from the print dialog">Print / PDF</button>
-                <button id="pt-reset-layout" class="btn btn-sm" type="button" title="Reset to default layout">Reset Layout</button>
+                <!-- On a phone the rest go behind More (#119). Wider screens keep it open with no summary. -->
+                <details id="pt-more" class="pt-more" open>
+                    <summary class="btn btn-sm">More</summary>
+                    <span class="pt-more-items">
+                        <button id="pt-export-svg" class="btn btn-sm" type="button" title="Save the notation as an SVG image">SVG</button>
+                        <button id="pt-export-png" class="btn btn-sm" type="button" title="Save the notation as a PNG image">PNG</button>
+                        <button id="pt-print" class="btn btn-sm" type="button" title="Print the notation, or save it as a PDF from the print dialog">Print / PDF</button>
+                        <button id="pt-clear" class="btn btn-sm" type="button" title="Empty the editor to start a new song">Clear</button>
+                        <button id="pt-forget" class="btn btn-sm" type="button" title="Remove all pages and transcriptions from this page and from this browser">Forget files</button>
+                        <button id="pt-reset-layout" class="btn btn-sm" type="button" title="Reset to default layout">Reset Layout</button>
+                    </span>
+                </details>
             </span>
         </div>
         <section id="pt-doubts" class="pt-doubts" hidden aria-label="Doubts to check against the photo">
@@ -277,7 +283,11 @@ textarea.pt-input { resize: vertical; }
     display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;
     padding: 0.4rem 1rem; border-bottom: 1px solid var(--pt-border); background: var(--pt-bg-2); flex-shrink: 0;
 }
-.pt-toolbar-buttons { display: flex; gap: 0.4rem; }
+.pt-toolbar-buttons { display: flex; gap: 0.4rem; align-items: center; }
+.pt-more { position: relative; }
+.pt-more > summary { display: none; list-style: none; }
+.pt-more > summary::-webkit-details-marker { display: none; }
+.pt-more-items { display: flex; gap: 0.4rem; }
 .dockview-container { flex: 1; min-height: 0; }
 
 /* Shared button and editor styles, as on the other playground pages */
@@ -303,14 +313,25 @@ textarea.pt-input { resize: vertical; }
 .dvp-panel { background: var(--color-bg, #fff); color: var(--color-text, #333); }
 .dark .dvp-panel { background: var(--color-bg-dark, #1e1e1e); color: var(--color-text-dark, #e0e0e0); }
 
-/* Phones: stack the controls above the editor and let the page scroll. */
+/* Phones: the steps go into a drawer and the doubts into a tab (#119), so the editor and output
+   fill the screen. PHONE_QUERY in PhotoTranscribePlayground.ts matches this width. */
 @media (max-width: 800px) {
-    .pt-container { flex-direction: column; height: auto; overflow: visible; }
-    .pt-side { width: 100%; border-right: none; border-bottom: 1px solid var(--pt-border); overflow: visible; }
-    /* flex: none, since flex: 1's zero basis would win over the height in a column (#118). */
-    .pt-main { flex: none; height: 85vh; }
-    .pt-toolbar { flex-wrap: wrap; padding: 0.4rem 16px; }
+    .pt-container { height: calc(100dvh - 60px); }
+    /* Hidden until the playground moves it into the drawer, so it doesn't flash as a column. */
+    .pt-container > .pt-side { display: none; }
+    .pt-toolbar { padding: 0.4rem 8px; justify-content: flex-end; }
+    .pt-toolbar > .pt-muted { display: none; }
+    .pt-more > summary { display: inline-block; }
+    .pt-more-items {
+        position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; flex-direction: column; align-items: stretch;
+        padding: 0.4rem; background: var(--pt-bg); border: 1px solid var(--pt-border); border-radius: 6px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); white-space: nowrap;
+    }
 }
+.dvp-phone-panel > .pt-side { width: 100%; min-height: 100%; border-right: none; }
+.dvp-phone-panel > .pt-doubts { border-bottom: none; }
+/* As a tab the doubts don't fold away; the tab's close button does that. */
+.dvp-phone-panel #pt-doubts-hide { display: none; }
 
 /* Doubts: one transcription's at a time, between the toolbar and the editor (#114) */
 .pt-doubts { border-bottom: 1px solid var(--pt-border); background: var(--pt-bg); flex-shrink: 0; font-size: 0.82rem; }

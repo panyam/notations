@@ -52,6 +52,15 @@ Releases before 1.1.0 were tagged without notes and are not back-filled here.
   button opens it too. A resize across the breakpoint switches layouts, and the phone layout saves
   under `${storageKey}-phone-v${layoutVersion}`. `playground.layout` says which layout is showing,
   and `onLayoutChange(layout, dock)` reports a switch (#118).
+- `DockViewPlayground` takes `phonePanels`: page elements that move into a drawer or a tab in the
+  phone layout and go back to their place in the desktop layout. A drawer panel gets a button
+  beside Console. `phoneQuery` picks the layout by a media query instead of the container's
+  width, and `drawerHost` lays drawers over a larger element. `showPanel(id)`, `hidePanel(id)` and
+  `isPanelVisible(id)` work on any panel (#119).
+- The photo transcriber works on a phone. Below 800 px its steps sit in a left drawer, which opens
+  on a first visit and closes when a result goes into the editor. The doubts become a tab beside
+  the output, and the toolbar's less-used buttons go behind More. `pnpm run exercise:86 --phone`
+  checks it at 390x844 with touch events and a mocked API (#119).
 
 ### Changed
 

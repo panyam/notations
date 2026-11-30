@@ -18,7 +18,7 @@
  * other layout, and each layout saves under its own key.
  */
 
-import { createDock, type Dock, type PanelDef } from "@panyam/tsappkit-dock";
+import { createDock, type Dock, type DrawerConfig, type DrawerEdge, type PanelDef } from "@panyam/tsappkit-dock";
 import type { DockviewApi } from "dockview-core";
 import SideBySideEditor, { SideBySideEditorConfig } from "./SideBySideEditor";
 import { preparePrint, printNotation } from "../../export/print";
@@ -71,6 +71,28 @@ export interface DockViewPlaygroundConfig {
    * be built again on this one. It isn't called for the layout the playground starts with.
    */
   onLayoutChange?: (layout: PlaygroundLayout, dock: Dock) => void;
+
+  /**
+   * A media query that picks the layout instead of the container's width: the phone layout while
+   * it matches, the desktop layout otherwise. Use it when the page changes its own layout at a
+   * viewport width, so the page and the dock switch together. A page whose side column narrows the
+   * container would otherwise flip the dock to the phone layout while the column still shows.
+   * `phoneBreakpoint` is ignored when this is set.
+   */
+  phoneQuery?: string;
+
+  /**
+   * Page elements that join the dock in the phone layout, such as a form beside the playground. In
+   * the phone layout each element moves into a drawer or a tab. In the desktop layout it goes back
+   * to where the page had it, and the dock leaves it alone.
+   */
+  phonePanels?: PhonePanel[];
+
+  /**
+   * The element drawers are laid over, and their size is measured against. Default: the
+   * container. Pass an ancestor to let a drawer cover a toolbar above the dock as well.
+   */
+  drawerHost?: HTMLElement;
 
   /**
    * Whether to persist layout to localStorage.
@@ -167,6 +189,28 @@ const DEFAULT_CONFIG: DockViewPlaygroundConfig = {
  */
 export type PlaygroundLayout = "desktop" | "phone";
 
+/** A page element that `DockViewPlayground` moves into the dock in the phone layout. */
+export interface PhonePanel {
+  /** The dock panel id. It must not be "editor", "output" or "console". Keep it stable, as layouts are saved with it. */
+  id: string;
+  /** The label on its tab, or on its button for a drawer. */
+  title: string;
+  /**
+   * The element to move. It goes back to its place in the page in the desktop layout. A closed tab
+   * takes its element out of the document, so `getElementById` can't find anything inside it then.
+   * Look such elements up before building the playground, or through this element.
+   */
+  element: HTMLElement;
+  /**
+   * `drawer` puts it in the drawer on `edge`, closed, with a button beside Console that opens it.
+   * `size` is the drawer's width or height, as a share of the drawer host up to 1, or px above 1;
+   * default 0.9. `tab` puts it beside Editor and Output. A tab with `defaultOpen: false` stays
+   * closed until `showPanel(id)`.
+   */
+  placement:
+    { kind: "drawer"; edge: Exclude<DrawerEdge, "bottom">; size?: number } | { kind: "tab"; defaultOpen?: boolean };
+}
+
 /**
  * Console log entry.
  */
@@ -232,11 +276,18 @@ export default class DockViewPlayground {
   private lastRenderHadErrors = false;
   /** Opens the console drawer in the phone layout, where a closed drawer has no handle. */
   private readonly consoleButton: HTMLButtonElement;
+  /** Holds the phone layout's buttons for drawers, Console last. */
+  private readonly phoneBar: HTMLElement;
+  private readonly phonePanels: PhonePanel[];
+  /** Marks where each phone panel's element sits in the page while the dock has it. */
+  private readonly phonePanelHomes = new Map<string, Comment>();
+  private readonly phoneQuery: MediaQueryList | null = null;
+  private readonly onPhoneQuery = () => this.relayout();
   private readonly containerResize: ResizeObserver | null = null;
   private readonly isDark: () => boolean;
 
   private readonly sideBySideEditor: SideBySideEditor;
-  private readonly hosts: Record<"editor" | "output" | "console", HTMLElement>;
+  private readonly hosts: Record<string, HTMLElement>;
   private readonly consoleOutput: HTMLElement;
   private consoleEntries: ConsoleEntry[] = [];
   private errorsInLastParse = 0;
@@ -270,17 +321,29 @@ export default class DockViewPlayground {
 
     this.consoleOutput = this.buildConsoleOutput();
     this.consoleButton = this.buildConsoleButton();
+    this.phoneBar = this.buildPhoneBar();
+    this.phonePanels = this.config.phonePanels ?? [];
     this.sideBySideEditor = new SideBySideEditor(this.editorConfig());
     this.hosts = {
       editor: this.buildEditorHost(),
       output: this.buildOutputHost(),
       console: this.buildConsoleHost(),
     };
+    for (const panel of this.phonePanels) {
+      const host = document.createElement("div");
+      host.className = "dvp-phone-panel";
+      host.style.cssText = "height: 100%; overflow: auto;";
+      this.hosts[panel.id] = host;
+    }
 
     this.isDark = this.config.isDarkMode ?? (() => document.documentElement.classList.contains("dark"));
-    this.buildDock(this.layoutForWidth(container.clientWidth || window.innerWidth));
-    if (typeof ResizeObserver !== "undefined") {
-      this.containerResize = new ResizeObserver(() => this.followWidth());
+    if (this.config.phoneQuery && typeof window.matchMedia === "function") {
+      this.phoneQuery = window.matchMedia(this.config.phoneQuery);
+      this.phoneQuery.addEventListener("change", this.onPhoneQuery);
+    }
+    this.buildDock(this.wantedLayout() ?? this.layoutForWidth(window.innerWidth));
+    if (typeof ResizeObserver !== "undefined" && !this.phoneQuery) {
+      this.containerResize = new ResizeObserver(() => this.relayout());
       this.containerResize.observe(container);
     }
 
@@ -374,8 +437,10 @@ export default class DockViewPlayground {
     window.removeEventListener("afterprint", this.onAfterPrint);
     this.marksResize?.disconnect();
     this.containerResize?.disconnect();
+    this.phoneQuery?.removeEventListener("change", this.onPhoneQuery);
     this.sideBySideEditor.destroy();
     this.currentDock.dispose();
+    this.sendPhonePanelsHome();
     this.container.innerHTML = "";
   }
 
@@ -392,9 +457,39 @@ export default class DockViewPlayground {
    * open. A console in a closed drawer counts as hidden.
    */
   isConsoleVisible(): boolean {
-    const at = this.dock.where("console");
+    return this.isPanelVisible("console");
+  }
+
+  /**
+   * Returns whether a panel is showing: open in the grid or a float, or in a drawer that is open.
+   * A panel in a closed drawer counts as hidden. An open tab counts as showing, even behind another
+   * tab. A phone panel in the desktop layout is in the page, not the dock, so it counts as hidden.
+   */
+  isPanelVisible(id: string): boolean {
+    const at = this.dock.where(id);
     if (at === null) return false;
     return at.kind !== "drawer" || this.drawersOpen.has(at.edge);
+  }
+
+  /**
+   * Brings a panel to the front, opening its drawer if it's in one. A phone panel shows only in the
+   * phone layout, so in the desktop layout this does nothing for one and returns false.
+   */
+  showPanel(id: string): boolean {
+    if (this.isPhonePanel(id) && this.currentLayout !== "phone") return false;
+    return this.dock.show(id);
+  }
+
+  /**
+   * Hides a panel. One in a drawer stays there, and the drawer closes. A tab closes. Returns false
+   * when the panel wasn't showing.
+   */
+  hidePanel(id: string): boolean {
+    if (!this.isPanelVisible(id)) return false;
+    const at = this.dock.where(id);
+    if (at?.kind === "drawer") this.dock.toggleDrawer(at.edge, false);
+    else this.dock.toggle(id);
+    return true;
   }
 
   /**
@@ -412,10 +507,7 @@ export default class DockViewPlayground {
    * Hides the console. A console in a drawer stays there, and the drawer closes.
    */
   hideConsole(): void {
-    if (!this.isConsoleVisible()) return;
-    const at = this.dock.where("console");
-    if (at?.kind === "drawer") this.dock.toggleDrawer(at.edge, false);
-    else this.dock.toggle("console");
+    this.hidePanel("console");
   }
 
   /**
@@ -428,20 +520,30 @@ export default class DockViewPlayground {
     return this.isConsoleVisible();
   }
 
+  private isPhonePanel(id: string): boolean {
+    return this.phonePanels.some((p) => p.id === id);
+  }
+
+  /** The layout `phoneQuery` asks for, or the container's width does. Null for a hidden container. */
+  private wantedLayout(): PlaygroundLayout | null {
+    if (this.phoneQuery) return this.phoneQuery.matches ? "phone" : "desktop";
+    const width = this.container.clientWidth;
+    return width === 0 ? null : this.layoutForWidth(width);
+  }
+
   private layoutForWidth(width: number): PlaygroundLayout {
     const breakpoint = this.config.phoneBreakpoint ?? 0;
     return width > 0 && width < breakpoint ? "phone" : "desktop";
   }
 
   /**
-   * Switches layouts when the container's width has crossed `phoneBreakpoint`. A hidden container
-   * has no width, and keeps its layout until it shows again.
+   * Switches layouts when `phoneQuery` starts or stops matching, or when the container's width has
+   * crossed `phoneBreakpoint`. A hidden container has no width, and keeps its layout until it
+   * shows again.
    */
-  private followWidth(): void {
-    const width = this.container.clientWidth;
-    if (width === 0) return;
-    const layout = this.layoutForWidth(width);
-    if (layout === this.currentLayout) return;
+  private relayout(): void {
+    const layout = this.wantedLayout();
+    if (layout === null || layout === this.currentLayout) return;
     this.currentDock.dispose();
     this.buildDock(layout);
     // The output's new panel may be a different width, so lay the rows out again.
@@ -477,20 +579,44 @@ export default class DockViewPlayground {
             defaultOpen: showConsole,
           },
         ];
+    const drawers: Partial<Record<DrawerEdge, DrawerConfig>> = {
+      // The drawer holds only the console, whose own header has Clear, so it needs no tab strip.
+      bottom: { size: this.config.consoleDrawerHeight ?? 0.4, tabs: false },
+    };
+    if (phone) {
+      for (const p of this.phonePanels) {
+        const at = p.placement;
+        if (at.kind === "drawer") {
+          panels.push({ id: p.id, title: p.title, defaultPlacement: { kind: "drawer", edge: at.edge } });
+          const shared = drawers[at.edge] !== undefined;
+          drawers[at.edge] = { size: at.size ?? 0.9, tabs: shared };
+        } else {
+          panels.push({
+            id: p.id,
+            title: p.title,
+            defaultOpen: at.defaultOpen !== false,
+            position: { direction: "within", referencePanel: "output" },
+          });
+        }
+      }
+      this.bringPhonePanelsIn();
+    } else {
+      this.sendPhonePanelsHome();
+    }
     const version = `v${this.config.layoutVersion}`;
     this.currentLayout = layout;
     this.drawersOpen.clear();
     this.currentDock = createDock({
       container: this.container,
+      drawerHost: this.config.drawerHost,
       panels,
       defaultLayout: (api) => (phone ? this.phoneLayout(api) : this.defaultLayout(api)),
-      hostFor: (id) => this.hosts[id as keyof typeof this.hosts],
+      hostFor: (id) => this.hosts[id],
       storage: this.config.persistLayout ? localStorage : null,
       key: phone ? `${this.config.storageKey}-phone-${version}` : `${this.config.storageKey}-${version}`,
       theme: () => (this.isDark() ? "dark" : "light"),
       moveMenu: false,
-      // The drawer holds only the console, whose own header has Clear, so it needs no tab strip.
-      drawers: { bottom: { size: this.config.consoleDrawerHeight ?? 0.4, tabs: false } },
+      drawers,
       drawerChanged: (edge, open, active) => {
         if (open) this.drawersOpen.add(edge);
         else this.drawersOpen.delete(edge);
@@ -499,7 +625,8 @@ export default class DockViewPlayground {
       },
     });
     this.consoleButton.style.display = phone ? "" : "none";
-    this.container.appendChild(this.consoleButton);
+    this.phoneBar.style.display = phone ? "flex" : "none";
+    this.container.appendChild(this.phoneBar);
     // With nothing to show yet, as for a new notation, the output tab would be blank, so the editor
     // comes to the front whatever the saved layout had.
     if (phone && !this.sideBySideEditor.editorElement.value.trim()) this.currentDock.show("editor");
@@ -537,7 +664,37 @@ export default class DockViewPlayground {
       title: "Notation Output",
       position: { direction: "within", referencePanel: "editor" },
     });
+    for (const p of this.phonePanels) {
+      if (p.placement.kind !== "tab" || p.placement.defaultOpen === false) continue;
+      api.addPanel({
+        id: p.id,
+        component: p.id,
+        title: p.title,
+        position: { direction: "within", referencePanel: "output" },
+      });
+    }
     api.getPanel("output")?.api.setActive();
+  }
+
+  /** Moves each phone panel's element into its dock host, leaving a marker where it was. */
+  private bringPhonePanelsIn(): void {
+    for (const p of this.phonePanels) {
+      if (this.phonePanelHomes.has(p.id)) continue;
+      const home = document.createComment(`dvp-phone-panel ${p.id}`);
+      p.element.before(home);
+      this.phonePanelHomes.set(p.id, home);
+      this.hosts[p.id].appendChild(p.element);
+    }
+  }
+
+  /** Puts each phone panel's element back where the page had it. */
+  private sendPhonePanelsHome(): void {
+    for (const p of this.phonePanels) {
+      const home = this.phonePanelHomes.get(p.id);
+      if (!home) continue;
+      home.replaceWith(p.element);
+      this.phonePanelHomes.delete(p.id);
+    }
   }
 
   /**
@@ -733,16 +890,38 @@ export default class DockViewPlayground {
   }
 
   private buildConsoleButton(): HTMLButtonElement {
+    const button = this.buildPill("Console", () => this.toggleConsole());
+    button.className = "dvp-console-toggle";
+    return button;
+  }
+
+  /** The phone layout's buttons, bottom right: one per drawer phone panel, then Console. */
+  private buildPhoneBar(): HTMLElement {
+    const bar = document.createElement("div");
+    bar.className = "dvp-phone-bar";
+    bar.style.cssText = "position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 5; display: none; gap: 0.375rem;";
+    for (const p of this.config.phonePanels ?? []) {
+      if (p.placement.kind !== "drawer") continue;
+      const button = this.buildPill(p.title, () => {
+        if (!this.hidePanel(p.id)) this.showPanel(p.id);
+      });
+      button.className = "dvp-phone-panel-toggle";
+      button.dataset.panel = p.id;
+      bar.appendChild(button);
+    }
+    bar.appendChild(this.consoleButton);
+    return bar;
+  }
+
+  private buildPill(label: string, onclick: () => void): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "dvp-console-toggle";
-    button.textContent = "Console";
+    button.textContent = label;
     button.style.cssText =
-      "position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 5; padding: 0.25rem 0.625rem; " +
-      "font-size: 0.75rem; border-radius: 999px; cursor: pointer; " +
+      "padding: 0.25rem 0.625rem; font-size: 0.75rem; border-radius: 999px; cursor: pointer; " +
       "border: 1px solid var(--dv-separator-border, #ccc); " +
       "background: var(--dv-group-view-background-color, Canvas); color: var(--dv-activegroup-visiblepanel-tab-color, CanvasText);";
-    button.onclick = () => this.toggleConsole();
+    button.onclick = onclick;
     return button;
   }
 
