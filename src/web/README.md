@@ -72,6 +72,7 @@ sa ri ga ma pa dha ni sa
 ```typescript
 interface NotationBlockConfig {
   createViewer: (container: HTMLDivElement) => N.Carnatic.NotationView;
+  fit?: boolean | { minScale?: number }; // Fit the notation to the output's width (default: off)
   cssClasses?: {
     root?: string;              // Applied to root container
     sourceContainer?: string;   // Applied to source code container
@@ -92,6 +93,10 @@ interface NotationBlockConfig {
 - `updatePreview()` and `applyEdit()` return a Promise. While a render is pending, the output
   element has `aria-busy="true"`, so you can style a busy state. `block.rendering` is the latest
   render; await it to know the output is current.
+- With `fit`, the block fits the notation to the width of the viewer's root element. It breaks
+  rows that are too wide at bar lines, then scales every line by one factor, no smaller than
+  `minScale` (0.72 for `fit: true`). It fits again when that width changes and after each edit.
+  Without `fit`, the notation keeps its drawn size and a wide one scrolls sideways.
 - The source, the `id`, the `caption` and error messages all go into the page as text or as
   attribute values, never as HTML. Notation typed by a user cannot inject markup.
 

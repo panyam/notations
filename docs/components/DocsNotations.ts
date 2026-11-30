@@ -20,13 +20,14 @@ export class DocsPage {
     // Configure for docs site styling
     const config: NotationBlockConfig = {
       createViewer: NV.createViewer,
+      fit: true,
       cssClasses: {
         // Docs site uses these CSS classes (defined in main.css)
         sourceContainer: "",
         sourceCaption: "",
         sourceCode: "",
         outputContainer: "",
-      }
+      },
     };
 
     // Find and process all <notation> tags

@@ -1,9 +1,18 @@
 import { load } from "../../loader";
 import { NotationView } from "../../carnatic";
+import { fitToWidth, FitOptions } from "../../export/fit";
 
 export interface NotationBlockConfig {
   /** Function to create a notation viewer - allows different implementations */
   createViewer: (container: HTMLDivElement) => NotationView;
+
+  /**
+   * Fits the rendered notation to the output's width, and fits it again whenever that width
+   * changes or the source is edited. Rows too wide break at bar lines, then every line scales by
+   * one factor, no smaller than `minScale` (0.72 when `true`). Off by default, so the notation
+   * renders at its drawn size and the output scrolls sideways when it is wider (#126).
+   */
+  fit?: boolean | FitOptions;
 
   /** CSS classes to apply to various elements */
   cssClasses?: {
@@ -53,6 +62,7 @@ export default class NotationBlock {
   private editActions: HTMLDivElement | null = null;
   private sourcePre: HTMLPreElement | null = null;
   private renderCount = 0;
+  private stopFitting: (() => void) | null = null;
 
   constructor(
     public readonly container: HTMLElement,
@@ -114,6 +124,8 @@ export default class NotationBlock {
     this.rendering = nextFrame().then(() => {
       // A newer render started while this one waited; that one shows the current source.
       if (thisRender !== this.renderCount) return;
+      this.stopFitting?.();
+      this.stopFitting = null;
       this.notationView.tableElement.innerHTML = "";
       let errors: string[];
       try {
@@ -121,6 +133,8 @@ export default class NotationBlock {
         errors = parseErrors.map((e: any) => String(e?.message ?? e));
         if (errors.length === 0) {
           this.notationView.renderNotation(notation, beatLayout);
+          const fit = this.config.fit;
+          if (fit) this.stopFitting = fitToWidth(this.notationView, this.source, fit === true ? {} : fit);
         }
       } catch (e: any) {
         errors = [String(e?.message ?? e)];

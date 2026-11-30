@@ -1,15 +1,20 @@
 /**
  * @jest-environment jsdom
  */
-import NotationBlock from "../web/components/NotationBlock";
+import NotationBlock, { NotationBlockConfig } from "../web/components/NotationBlock";
 
 /** A stand-in for NotationView: jsdom cannot lay out SVG, and these tests are about the block. */
-function fakeViewer() {
-  return { tableElement: document.createElement("table"), renderNotation: jest.fn() } as any;
+function fakeViewer(rootElement: HTMLElement) {
+  return {
+    rootElement,
+    tableElement: document.createElement("table"),
+    renderNotation: jest.fn(),
+    reflow: jest.fn(),
+  } as any;
 }
 
 /** Mounts a <notation> element the way DocsPage does, and waits for the first render. */
-async function mount(source: string, attrs: Record<string, string> = {}) {
+async function mount(source: string, attrs: Record<string, string> = {}, config: Partial<NotationBlockConfig> = {}) {
   document.body.innerHTML = "";
   const parent = document.createElement("div");
   const container = document.createElement("notation");
@@ -19,7 +24,8 @@ async function mount(source: string, attrs: Record<string, string> = {}) {
   document.body.appendChild(parent);
   let viewer: any;
   const block = new NotationBlock(container, {
-    createViewer: () => (viewer = fakeViewer()),
+    createViewer: (root) => (viewer = fakeViewer(root)),
+    ...config,
   });
   await block.rendering;
   return { block, root: block.newRoot, viewer };
@@ -170,5 +176,75 @@ describe("NotationBlock keyboard access", () => {
     const { root } = await mount("S R G M");
     expect(root.querySelector("pre.notation-source-pre")!.getAttribute("aria-label")).toBe("Notation source");
     expect(root.querySelector(".notation-view")!.getAttribute("aria-label")).toBe("Rendered notation");
+  });
+});
+
+describe("NotationBlock fit", () => {
+  let observers: { callback: () => void; disconnected: boolean }[];
+  let width: number;
+
+  beforeEach(() => {
+    observers = [];
+    width = 600;
+    (globalThis as any).ResizeObserver = class {
+      entry = { callback: () => {}, disconnected: false };
+      constructor(callback: () => void) {
+        this.entry.callback = callback;
+        observers.push(this.entry);
+      }
+      observe() {}
+      disconnect() {
+        this.entry.disconnected = true;
+      }
+    };
+    (globalThis as any).requestAnimationFrame = (f: () => void) => setTimeout(f, 0);
+    (globalThis as any).cancelAnimationFrame = (id: any) => clearTimeout(id);
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { get: () => width, configurable: true });
+  });
+
+  afterEach(() => {
+    delete (globalThis as any).ResizeObserver;
+    delete (HTMLElement.prototype as any).clientWidth;
+  });
+
+  test("with fit on, the notation is fitted to the output's width and again when it resizes", async () => {
+    const { viewer } = await mount(GOOD, {}, { fit: true });
+    expect(viewer.reflow).toHaveBeenCalledWith(600, GOOD, { minScale: 0.72 });
+    width = 360;
+    observers[0].callback();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(viewer.reflow).toHaveBeenLastCalledWith(360, GOOD, { minScale: 0.72 });
+  });
+
+  test("fit takes the caller's minScale", async () => {
+    const { viewer } = await mount(GOOD, {}, { fit: { minScale: 0.5 } });
+    expect(viewer.reflow).toHaveBeenCalledWith(600, GOOD, { minScale: 0.5 });
+  });
+
+  test("an applied edit stops fitting the old source and fits the new one", async () => {
+    const { block, viewer } = await mount(GOOD, {}, { fit: true });
+    block.enterEditMode();
+    block.editTextarea!.value = "Sw: P D S";
+    await block.applyEdit();
+    expect(observers).toHaveLength(2);
+    expect(observers[0].disconnected).toBe(true);
+    expect(observers[1].disconnected).toBe(false);
+    expect(viewer.reflow).toHaveBeenLastCalledWith(600, "Sw: P D S", { minScale: 0.72 });
+  });
+
+  test("a source that fails to parse stops fitting", async () => {
+    const { block, viewer } = await mount(GOOD, {}, { fit: true });
+    block.enterEditMode();
+    block.editTextarea!.value = `\\cycle("|4|`;
+    await block.applyEdit();
+    expect(observers[0].disconnected).toBe(true);
+    expect(observers).toHaveLength(1);
+    expect(viewer.reflow).toHaveBeenCalledTimes(1);
+  });
+
+  test("without fit the block never reflows or watches its size", async () => {
+    const { viewer } = await mount(GOOD);
+    expect(viewer.reflow).not.toHaveBeenCalled();
+    expect(observers).toHaveLength(0);
   });
 });
