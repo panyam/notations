@@ -6,12 +6,9 @@ Maintained by /checkpoint: one thread per branch, pruned when the branch merges.
 ## At a glance
 
 - master — mission #86 at 4/8 — next: the user proofreads the varnam; next ready ticket #116 (region picker row suggestions), then #117, #124, #126.
-- #86's exercise last ran 2026-11-30 at 9b3dbcb: steps 1, 2 (real API, Kedaram, $0.18, 78 s, 10 doubts) and 4 work on desktop; the phone run passes. Steps 3 and 5 not run.
+- #86's exercise last ran 2026-11-30 at 9b3dbcb: steps 1, 2 (real API, Kedaram, $0.18, 78 s, 10 doubts) and 4 work on desktop, and `pnpm run exercise:86 --phone --pdf` passes. Steps 3 and 5 not run. No PR merged since.
 - #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
-- This run: PR 136 (#119) merged; deleted the merged remote branches; re-ran #86's exercise.
-- #86's exercise last ran 2026-11-30 at 4a3ba4c (after PR 136, #119): `pnpm run exercise:86 --phone` passes at 390x844 with a mocked API, with its own page and with the notebook PDF. Step 2 against the real API last ran at 3a12986. No PR merged since.
-- #48 is paused at 11/20; playback waits on panyam/thambura#214, then panyam/thambura#53.
-- This run: PRs 132, 135, 136 and 138 merged on master; dropped the #119 note (PR 136 merged); reconciled a concurrent checkpoint (9b3dbcb), keeping the newer exercise run; no threads to prune.
+- This run: PRs 132, 135, 136 and 138 merged on master; deleted the merged remote branches; re-ran #86's exercise; reconciled a concurrent checkpoint (330d647), keeping the newer exercise run.
 
 ## Across threads
 
