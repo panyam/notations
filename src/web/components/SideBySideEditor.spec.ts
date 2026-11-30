@@ -31,6 +31,32 @@ describe("SideBySideEditor", () => {
   });
 });
 
+describe("render and the input debounce", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("a render cancels the debounced render that typing started, so errors log once", () => {
+    jest.useFakeTimers();
+    const onParseError = jest.fn();
+    const editor = new SideBySideEditor({ onParseError, debounceDelay: 300 });
+    editor.editorElement.value = "Sw: s ) r";
+    editor.editorElement.dispatchEvent(new Event("input"));
+    editor.render();
+    jest.advanceTimersByTime(1000);
+    expect(onParseError).toHaveBeenCalledTimes(1);
+  });
+
+  test("typing after a render still renders once the debounce runs out", () => {
+    jest.useFakeTimers();
+    const onNotationParsed = jest.fn();
+    const editor = new SideBySideEditor({ onNotationParsed, debounceDelay: 300 });
+    editor.render();
+    editor.editorElement.value = "Sw: s r";
+    editor.editorElement.dispatchEvent(new Event("input"));
+    jest.advanceTimersByTime(1000);
+    expect(onNotationParsed).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("cursor sync (panyam/notation#294)", () => {
   const SRC = "Sw: S R G M";
   const R = SRC.indexOf("R");
