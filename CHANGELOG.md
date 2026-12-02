@@ -7,6 +7,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 Releases before 1.1.0 were tagged without notes and are not back-filled here.
 
+## [v2.3.1] - 2026-12-02
+
+This release widens notation blocks and picks up current dependencies, including the goapplib release with a security fix.
+
+### Changed
+
+- Notation blocks use the full width beside the sidebar and fit it (PR 126).
+
+### Dependencies
+
+- galore v1.1.1, tlex v1.2.2, and @panyam/tsappkit-dock from the goapplib release.
+- The docs module moves to gocurrent v0.1.4, goutils v0.1.16, s3gen v0.1.9, servicekit v0.2.8 and templar v0.1.4.
+
+Full notes: [docs/releases/v2.3.1.md](docs/releases/v2.3.1.md)
+
 ## [Unreleased]
 
 ## [2.3.0] - 2026-11-30
