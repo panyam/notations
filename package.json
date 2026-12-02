@@ -62,11 +62,11 @@
   "dependencies": {
     "@lume/kiwi": "^0.4.4",
     "@panyam/tsutils": "^1.0.0",
-    "galore": "^1.1.0",
-    "tlex": "^1.2.0"
+    "galore": "^1.1.1",
+    "tlex": "^1.2.2"
   },
   "peerDependencies": {
-    "@panyam/tsappkit-dock": "^0.7.44",
+    "@panyam/tsappkit-dock": "^0.7.50",
     "dockview-core": ">=4.13.0 <9.0.0"
   },
   "peerDependenciesMeta": {
@@ -81,7 +81,7 @@
     "@anthropic-ai/sdk": "^1.14.0",
     "@babel/core": "^8.1.3",
     "@eslint/js": "^10.0.1",
-    "@panyam/tsappkit-dock": "0.7.44",
+    "@panyam/tsappkit-dock": "^0.7.50",
     "@types/jest": "^30.0.0",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.5",

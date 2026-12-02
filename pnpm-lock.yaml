@@ -197,11 +197,11 @@ importers:
         specifier: ^1.0.0
         version: 1.0.0
       galore:
-        specifier: ^1.1.0
-        version: 1.1.0
+        specifier: ^1.1.1
+        version: 1.1.1
       tlex:
-        specifier: ^1.2.0
-        version: 1.2.0
+        specifier: ^1.2.2
+        version: 1.2.2
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: ^1.14.0
@@ -213,8 +213,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.15.0(supports-color@8.1.1))
       '@panyam/tsappkit-dock':
-        specifier: 0.7.44
-        version: 0.7.44(dockview-core@8.9.1)
+        specifier: ^0.7.50
+        version: 0.7.50(dockview-core@8.9.1)
       '@types/jest':
         specifier: ^30.0.0
         version: 30.0.0
@@ -1334,8 +1334,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@panyam/tsappkit-dock@0.7.44':
-    resolution: {integrity: sha512-e+ML87ulX8PhO6hy8PXN+Z5ZLOlUrSQOKlaaHdwX/28B2AZNTajQki7YbWR0Vwzn1LjhIsOwW0gy4SRY89ei2w==}
+  '@panyam/tsappkit-dock@0.7.50':
+    resolution: {integrity: sha512-orkoD5sgdllTREswAC9hUAooSxBirY8H6ZqN01N3XNdrcTMiqceOTMCGZjpqZf2uZMCzHMDVJfpU0nVAc4SI4Q==}
     peerDependencies:
       dockview-core: '>=4.13.0 <9.0.0'
 
@@ -2423,8 +2423,8 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  galore@1.1.0:
-    resolution: {integrity: sha512-p8XRVGDS0FRK5509rtsZ0iLAcahDSaK2rbRZLkMEdqcuJiv4tmEkBvKBiLeluAxNrDuW+EFxFCJ4zhWsVNCe3A==}
+  galore@1.1.1:
+    resolution: {integrity: sha512-+sg388xDs8wsdyJlqsBRZmSwP+EsJ7KQCvE+grtS8Ew3D3pgIsI67NPTvXoihutD/0EsLWcKDl1XdnEa4cY+uA==}
 
   gensequence@8.0.8:
     resolution: {integrity: sha512-omMVniXEXpdx/vKxGnPRoO2394Otlze28TyxECbFVyoSpZ9H3EO7lemjcB12OpQJzRW4e5tt/dL1rOxry6aMHg==}
@@ -3523,8 +3523,8 @@ packages:
     resolution: {integrity: sha512-Hy6IImaWALzJOgCIss4gIFi4G0M9lqk95pFKCUVxQPZw+biZ1Pv6f28JpYgahpJB+BufA0HYsIU/aP/WIx3KRg==}
     hasBin: true
 
-  tlex@1.2.0:
-    resolution: {integrity: sha512-By15Hage6e5oUvw7ub003X4w1rNQGQ9Lqm3TBlljV6AhrGRuWQskRG9knbYS8a2Qa5fjjtpLC8DVx6Lcg+k/dw==}
+  tlex@1.2.2:
+    resolution: {integrity: sha512-Ams8G0BD70/Ubn4UrzkgPWQHj9Fn6JWwV2o/wHPXOCodr3LMXJzMokmRGJjtvGwq1H8c3stIvbgXHF/GOpZmsw==}
 
   totalist@3.0.1:
     resolution: {integrity: sha512-sf4i37nQ2LBx4m3wB74y+ubopq6W/dIzXg0FDGjsYnZHVa1Da8FH853wlL2gtUhg+xJXjfk3kUZS3BRoQeoQBQ==}
@@ -4931,7 +4931,7 @@ snapshots:
   '@pagefind/windows-x64@1.6.0':
     optional: true
 
-  '@panyam/tsappkit-dock@0.7.44(dockview-core@8.9.1)':
+  '@panyam/tsappkit-dock@0.7.50(dockview-core@8.9.1)':
     dependencies:
       dockview-core: 8.9.1
 
@@ -6099,10 +6099,10 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  galore@1.1.0:
+  galore@1.1.1:
     dependencies:
       '@panyam/tsutils': 1.0.0
-      tlex: 1.2.0
+      tlex: 1.2.2
 
   gensequence@8.0.8: {}
 
@@ -7319,7 +7319,7 @@ snapshots:
     dependencies:
       tldts-core: 7.5.5
 
-  tlex@1.2.0:
+  tlex@1.2.2:
     dependencies:
       '@panyam/tsutils': 1.0.0
 

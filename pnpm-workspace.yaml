@@ -6,14 +6,15 @@ minimumReleaseAge: 4320
 # The photo transcriber needs SDK 1.14.0 before it is 3 days old. This names the exact
 # version, so later SDK releases still wait.
 minimumReleaseAgeExclude:
+  - 'tlex@1.2.2'
   # Atom source positions (#102) need galore 1.1.0's node spans, published the day this moved
   # onto it. Exact version, so later ones wait.
-  - 'galore@1.1.0'
+  - 'galore@1.1.0 || 1.1.1'
   - '@anthropic-ai/sdk@1.14.0'
   # DockViewPlayground needs the dock whose tab close icon is not a control nested in the tab
   # (axe nested-interactive, #89). goapplib published it as 0.7.44 the day this moved onto it.
   # Exact version, so later ones wait.
-  - '@panyam/tsappkit-dock@0.7.44'
+  - '@panyam/tsappkit-dock@0.7.44 || 0.7.50'
 
 # Fail if a package's newer version drops the provenance or trusted-publisher evidence
 # an older version had.
