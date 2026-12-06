@@ -7,6 +7,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 Releases before 1.1.0 were tagged without notes and are not back-filled here.
 
+## [v2.3.2] - 2026-12-06
+
+This release only moves dependencies.
+
+### Dependencies
+
+- @panyam/tsappkit-dock ^0.7.50 -> v0.8.0, a pre-1.0 minor jump
+- In the docs module: github.com/panyam/s3gen v0.1.10, servicekit v0.2.9, templar v0.1.5, goutils v0.1.17
+
+Full notes: [docs/releases/v2.3.2.md](docs/releases/v2.3.2.md)
+
 ## [v2.3.1] - 2026-12-02
 
 This release widens notation blocks and picks up current dependencies, including the goapplib release with a security fix.
