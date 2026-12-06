@@ -14,7 +14,7 @@ minimumReleaseAgeExclude:
   # DockViewPlayground needs the dock whose tab close icon is not a control nested in the tab
   # (axe nested-interactive, #89). goapplib published it as 0.7.44 the day this moved onto it.
   # Exact version, so later ones wait.
-  - '@panyam/tsappkit-dock@0.7.44 || 0.7.50'
+  - '@panyam/tsappkit-dock@0.7.44 || 0.7.50 || 0.8.1'
 
 # Fail if a package's newer version drops the provenance or trusted-publisher evidence
 # an older version had.
