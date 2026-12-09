@@ -284,7 +284,7 @@ describe("DockViewPlayground", () => {
       expect(p.layout).toBe("phone");
       expect(groupOf(p, "editor")).toBe(groupOf(p, "output"));
       expect(p.dock.api.activePanel?.id).toBe("output");
-      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom" });
+      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom", drawer: "bottom" });
       expect(p.isConsoleVisible()).toBe(false);
       expect(consoleButton().style.display).toBe("");
     });
@@ -376,7 +376,7 @@ describe("DockViewPlayground", () => {
       expect(p.isConsoleVisible()).toBe(true);
       p.hideConsole();
       expect(p.isConsoleVisible()).toBe(false);
-      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom" });
+      expect(p.dock.where("console")).toEqual({ kind: "drawer", edge: "bottom", drawer: "bottom" });
     });
 
     test("saves the phone layout under its own key, leaving the desktop save alone", async () => {
@@ -503,7 +503,7 @@ describe("DockViewPlayground", () => {
       query.matches = true;
       const p = withPanels();
       expect(container.contains(steps)).toBe(true);
-      expect(p.dock.where("steps")).toEqual({ kind: "drawer", edge: "left" });
+      expect(p.dock.where("steps")).toEqual({ kind: "drawer", edge: "left", drawer: "left" });
       expect(p.isPanelVisible("steps")).toBe(false);
       stepsButton().click();
       expect(p.isPanelVisible("steps")).toBe(true);
