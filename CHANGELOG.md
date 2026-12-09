@@ -7,6 +7,19 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 Releases before 1.1.0 were tagged without notes and are not back-filled here.
 
+## [v2.3.3] - 2026-12-09
+
+A dependency-only release that moves notations onto tsappkit-dock 0.8.
+
+Dependencies
+- @panyam/tsappkit-dock ^0.7.50 -> ^0.8.22 in peerDependencies, and ^0.8.1 -> ^0.8.22 in devDependencies (a pre-1.0 minor jump). A drawer panel's `dock.where()` result now carries its drawer id. The playground's tests now expect it.
+- github.com/panyam/s3gen v0.1.10 -> v0.1.11 (docs site)
+- github.com/panyam/servicekit v0.2.9 -> v0.2.10 (docs site)
+- github.com/panyam/templar v0.1.5 -> v0.1.7 (docs site)
+- github.com/panyam/gocurrent v0.1.4 -> v0.1.5 (docs site)
+
+Full notes: [docs/releases/v2.3.3.md](docs/releases/v2.3.3.md)
+
 ## [v2.3.2] - 2026-12-06
 
 This release only moves dependencies.
