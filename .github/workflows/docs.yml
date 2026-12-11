@@ -1,19 +1,18 @@
-# local-ci: github-only. It deploys the docs site to GitHub Pages after CI passes on master.
+# local-ci: github-only. It deploys the docs site to GitHub Pages when a release is published.
 name: Docs
 
 # Builds the docs site and publishes it to GitHub Pages
 # (https://panyam.github.io/notations/).
 #
-# It runs after CI passes on a push to master, so a red build never deploys. Run it by hand
-# from the Actions tab, or with `cd docs && make deploy`.
+# It runs when a release is published (dagbump publish), so the site matches the newest
+# release, and CI has passed on that commit. Run it by hand from the Actions tab, or with
+# `cd docs && make deploy`.
 #
 # Repo settings, once: Settings > Pages > Source = "GitHub Actions".
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [master]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -27,14 +26,11 @@ concurrency:
 
 jobs:
   build:
-    # workflow_run fires for any CI run whose branch is named master. That includes a pull
-    # request from a fork's master, so check that CI ran on a push to this repo. A manual run
+    # A published release builds its tag, which checkout picks by default. A manual run
     # deploys master only.
     if: >-
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     # A full build takes about 2 minutes. This stops a hung `go run main.go -build` early.
     timeout-minutes: 15
