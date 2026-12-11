@@ -2,7 +2,7 @@
 # (panyam/ci-actions local-ci). scripts/ci.sh holds the commands.
 CI_GROUPS := verify
 
-.PHONY: ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush
+.PHONY: ci $(addprefix ci-,$(CI_GROUPS)) hooks prepush tag-next
 
 ci:
 	@./scripts/ci.sh all
@@ -19,3 +19,9 @@ hooks:
 prepush:
 	pnpm exec tsc -p tsconfig.json --noEmit
 	pnpm run lint
+
+# devci runs this after a green run on the default branch, in a worktree detached at that
+# commit. It tags the next patch version without a GitHub release; `dagbump publish` makes the
+# release later. The flags are in dagbump's README, "Staged releases".
+tag-next:
+	go run github.com/panyam/devloop/cmd/dagbump@v0.8.8 release --next-patch --no-github-release --allow-lagging --branch $(LOCAL_CI_BRANCH)
