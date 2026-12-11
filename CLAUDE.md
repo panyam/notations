@@ -25,6 +25,17 @@ pnpm run library             # song pages from notation_demos at docs/library.js
 The pre-commit hook runs clean, build, check:esm, lintfix and test. PRs merge with merge
 commits, not squash.
 
+## CI
+
+- `make ci` runs all of CI locally (panyam/ci-actions local-ci). `scripts/ci.sh` holds the
+  commands, and `make ci-verify` runs the one group. Each job in `ci.yml` sets up tools and runs
+  one `make ci-<group>`. `scripts/local-ci check-workflows` fails on any other `run:` step, so a
+  new CI command goes in `scripts/ci.sh`. GitHub runs the job on Node 20, 22 and 24; a local run
+  uses the machine's Node.
+- `make hooks` installs local-ci's pre-push hook, which runs `make prepush` (tsc and lint).
+- `make tag-next` tags the next patch version after a green run on master, without a GitHub
+  release. `dagbump publish` makes the release, and `publish-npm.yml` publishes on it.
+
 PR screenshots go on the orphan `pr-assets` branch, one folder per PR (`pr54/`). Link them by
 raw.githubusercontent URL pinned to the commit, since `gh` cannot upload images. Commit there
 with `--no-verify`, because the hook builds code that branch does not have.
