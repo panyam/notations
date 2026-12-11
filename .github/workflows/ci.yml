@@ -12,8 +12,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Each job sets up tools and runs one `make ci-<group>` from scripts/ci.sh, named after the job.
+# `make ci` runs every group locally (panyam/ci-actions local-ci), and `scripts/local-ci
+# check-workflows`, run by the verify group, fails if a step here runs anything else. Jobs skip
+# when the repo's CI_MODE variable is local, except for a PR from a fork.
 jobs:
   verify:
+    if: vars.CI_MODE != 'local' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -34,35 +39,4 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: pnpm
 
-      # --ignore-scripts keeps the root `prepare` script from building during install, so a
-      # broken build reports as a failed build step rather than a failed install.
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - run: pnpm audit --prod
-
-      - run: pnpm run build
-
-      - run: pnpm run check:esm
-
-      - run: pnpm run lint
-
-      # Spelling doesn't depend on Node, and cspell 10 needs Node 22.18 or later.
-      - if: matrix.node == 22
-        run: pnpm run spell
-
-      - id: demos
-        name: Read the notation_demos commit the library pins
-        run: echo "commit=$(node -p "require('./docs/library.json').commit")" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: panyam/notation_demos
-          ref: ${{ steps.demos.outputs.commit }}
-          path: .cache/notation_demos
-          persist-credentials: false
-
-      # Writes docs/content/library/ and fails if any song doesn't parse, so every parser change
-      # is checked against the whole library (#71). links.spec then checks the pages' links.
-      - run: pnpm run library
-
-      - run: pnpm test
+      - run: make ci-verify
