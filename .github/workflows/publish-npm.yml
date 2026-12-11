@@ -1,16 +1,17 @@
+# local-ci: github-only. npm trusted publishing needs GitHub's OIDC token, and it runs on published releases.
 name: Publish npm
 
-# Publishes notations when a release tag (v*) is pushed, through panyam/ci-actions' shared
-# workflow, which uses npm trusted publishing (no token). The tag must match
-# package.json's version. Run it by hand (workflow_dispatch, ref = an existing
-# tag) to publish an older tag that has this file.
+# Publishes notations when a GitHub release is published (dagbump publish, or a dagbump release
+# without --no-github-release), through panyam/ci-actions' shared workflow, which uses npm
+# trusted publishing (no token). The release's tag must match package.json's version. Run it by
+# hand (workflow_dispatch, ref = an existing tag) to publish an older tag that has this file.
 #
 # npm side, once:
 #   npx npm@latest trust github notations --repo panyam/notations --file publish-npm.yml --allow-publish
 
 on:
-  push:
-    tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:

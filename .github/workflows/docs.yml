@@ -1,3 +1,4 @@
+# local-ci: github-only. It deploys the docs site to GitHub Pages after CI passes on master.
 name: Docs
 
 # Builds the docs site and publishes it to GitHub Pages
