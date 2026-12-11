@@ -93,7 +93,7 @@ if [ -n "$dirty" ]; then
   failed_steps+=("clean-tree")
 fi
 
-tests=$(grep -hoE '^Tests: .*' "$log_dir/test.log" 2>/dev/null | head -1)
+tests=$(grep -hoE '^Tests: .*' "$log_dir/test.log" 2>/dev/null | head -1 | tr -s ' ')
 line="local-ci-summary: $group: $steps steps, node $(node --version)${tests:+, jest $tests}"
 [ "$failed" = 0 ] || line="$line, FAILED: ${failed_steps[*]}"
 echo "$line"
