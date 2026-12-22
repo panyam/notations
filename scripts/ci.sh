@@ -56,6 +56,7 @@ spell() {
 # fall back to sniffing module syntax. A local run uses the machine's Node.
 group_verify() {
   step check-workflows scripts/local-ci check-workflows
+  step check-binaries scripts/local-ci check-binaries
   # --ignore-scripts keeps the root `prepare` script from building during install, so a broken
   # build reports as a failed build step rather than a failed install.
   step install pnpm install --frozen-lockfile --ignore-scripts
